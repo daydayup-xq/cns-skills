@@ -1,0 +1,111 @@
+# Canonical `figures_final/FigX/` Directory Schema, Archival & R Fallback
+
+## 1. Single Canonical Output Tree
+
+Never scatter updated figures across ad-hoc `v2/`, `final_new/`, or dated output folders. Keep **one live canonical directory** (`figures_final/`) organized cleanly by figure slot so every collaborator, manuscript script, and reviewer reads the exact latest release:
+
+```text
+<project_root>/
+├── figures_final/
+│   ├── palette.json                     # Locked project palette across Fig1..FigN
+│   ├── STORY_OUTLINE.md                 # Optional: high-level triage/story spine across figures
+│   ├── DATA_RESOURCES.md                # Optional: released atlas/dataset specs for handoff
+│   ├── Main_Figures_All.pdf             # Auto-merged multi-page Main PDF
+│   ├── Extended_Data_All.pdf            # Auto-merged multi-page Extended Data PDF
+│   ├── Fig1/
+│   │   ├── Main.pdf                     # Vector publication deliverable (audit clean)
+│   │   ├── Main.svg                     # Editable vector source (svg.fonttype='none')
+│   │   ├── Main.png                     # 300 DPI quick-inspect raster preview
+│   │   ├── README.md                    # Standardized 4-section writer handoff summary
+│   │   ├── FIGURE_LEGENDS.md            # Telegraphic caption (80-280w): n, SD/SEM/CI, stats
+│   │   ├── Extended_Data/
+│   │   │   ├── ED01_controls.pdf
+│   │   │   ├── ED01_controls.svg
+│   │   │   └── ED01_controls.png
+│   │   └── Source_Data/
+│   │       ├── INDEX.csv                # Maps panel -> CSV file -> columns -> description
+│   │       ├── fig1_a_summary.csv
+│   │       └── ...
+│   └── Fig2/ ...
+└── archive/
+    └── figures_superseded/
+        └── <YYYYMMDD>_Fig1_<tag>/       # Archived superseded structural versions
+```
+
+---
+
+## 2. Archival, Stale Cleanup & Untouched-Figure Protection
+
+Follow this exact lifecycle whenever updating an existing figure or replacing a figure's structure:
+
+```python
+from cns_figure_kit import (
+    archive_superseded_figure,
+    cleanup_scratch_files,
+    ensure_fig_bundle,
+    export_and_audit,
+    rebuild_combined_pdfs,
+    snapshot_untouched_figures,
+    verify_source_data_index,
+    verify_untouched_figures,
+    write_source_data_index,
+)
+
+# 1. Protect sibling figures before touching Fig2
+snap = snapshot_untouched_figures("figures_final", exclude_figs=["Fig2"])
+
+# 2. If structurally redesigning Fig2, archive the superseded release first
+archive_superseded_figure("figures_final", "Fig2", tag="before_composite_redesign")
+
+# 3. Ensure canonical Fig2 folders exist and render Main + Extended_Data via export_and_audit()
+fig_dir = ensure_fig_bundle("figures_final", "Fig2")
+export_and_audit(fig, fig_dir / "Main", dpi=300, expected_data_sig=sig)
+
+# 4. Update Source_Data/INDEX.csv and verify every referenced CSV exists
+write_source_data_index(fig_dir, [...])
+verify_source_data_index(fig_dir)
+
+# 5. Purge any transient draft/temp artifacts and rebuild multi-page combined PDFs
+cleanup_scratch_files("figures_final")
+rebuild_combined_pdfs("figures_final")
+
+# 6. Guarantee zero unintended edits to Fig1, Fig3, ...
+verify_untouched_figures("figures_final", snap)
+```
+
+### Cleanup & On-Demand AI Handoff Packaging
+- Delete scratch scripts, intermediate test PNGs, `*_draft*`, `*_old*`, `*_v[0-9]*`, and `*.tmp` files from `figures_final/` immediately after rendering verified outputs.
+- Use `archive/figures_superseded/<YYYYMMDD>_FigX_<tag>/` only for structurally superseded figure milestones worth keeping recoverable—never as a parallel live output directory.
+- Keep every `FigX/README.md` current in standardized 4-section format (`format_fig_readme`). When (and only when) the user asks to package deliverables for a local/downstream writing AI, call `build_ai_handoff_package("figures_final", out_dir, zip_out=...)` to emit a lightweight self-contained bundle with `00_START_HERE_AI_GUIDE.md`, `01_OVERALL_STORY_AND_PLAN.md`, and optional `02_DATA_RESOURCES.md`.
+
+---
+
+## 3. Optional R (`ggplot2` + `patchwork`) Equivalence Template
+
+Use Python (`cns_figure_kit.py`) by default. If a project explicitly requires R (`ggplot2` / `patchwork` / `ComplexHeatmap`), preserve the same fixed millimeter canvas, Nimbus/Helvetica typography, `cairo_pdf`/`svglite` vector devices, and `figures_final/FigX/` bundle schema:
+
+```r
+library(ggplot2)
+library(patchwork)
+library(svglite)
+
+theme_cns <- function(base_size = 6.5) {
+  theme_classic(base_size = base_size, base_family = "Helvetica") +
+    theme(
+      axis.line = element_line(linewidth = 0.30, colour = "#303A40"),
+      axis.ticks = element_line(linewidth = 0.25, colour = "#303A40"),
+      axis.text = element_text(size = 5.8, colour = "#303A40"),
+      axis.title = element_text(size = 6.5, colour = "#1F2429"),
+      plot.title = element_text(size = 7.0, face = "bold", colour = "#1F2429"),
+      legend.background = element_blank(),
+      legend.key = element_blank(),
+      plot.background = element_rect(fill = "#FFFFFF", colour = NA)
+    )
+}
+
+# Exact Nature double-column width in mm: never crop or rescale dynamically
+ggsave("figures_final/Fig1/Main.pdf", plot = final_patchwork,
+       device = cairo_pdf, width = 183, height = 140, units = "mm")
+svglite("figures_final/Fig1/Main.svg", width = 183 / 25.4, height = 140 / 25.4)
+print(final_patchwork); dev.off()
+```

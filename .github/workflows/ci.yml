@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-full:
+    name: Full Suite (with PyMuPDF, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install plotting & PDF QA dependencies
+        run: python -m pip install --upgrade pip && pip install matplotlib numpy pillow pymupdf
+      - name: Run unit, packaging, and purity tests
+        run: python -m unittest discover -s tests -v
+      - name: Verify synthetic CNS showcase rendering & audits
+        run: python examples/synthetic_showcase/generate_showcase.py --check
+      - name: Build deterministic release bundles
+        run: python build.py
+
+  test-without-pymupdf:
+    name: Minimal Runtime Fallback (no PyMuPDF, Python 3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install minimal plotting dependencies without PyMuPDF
+        run: python -m pip install --upgrade pip && pip install matplotlib numpy pillow
+      - name: Verify graceful fallback across full test suite
+        run: python -m unittest discover -s tests -v

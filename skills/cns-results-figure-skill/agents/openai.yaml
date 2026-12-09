@@ -1,0 +1,8 @@
+interface:
+  display_name: "CNS Results Figure"
+  short_description: "Publication-ready Cell, Nature, and Science composite results figures"
+  brand_color: "#2F6B99"
+  default_prompt: "Use $cns-results-figure-skill to design, plot, audit, and organize a publication-ready CNS results figure bundle."
+
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,8 @@
+interface:
+  display_name: "CNS Manuscript Writer"
+  short_description: "Stage-gated academic manuscript writing with figure-handoff ingestion and dual-lens review"
+  brand_color: "#1F629D"
+  default_prompt: "Use $cns-writing-skill to plan, draft, or revise an academic manuscript calibrated to our target journal."
+
+policy:
+  allow_implicit_invocation: true

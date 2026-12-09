@@ -1,0 +1,1756 @@
+#!/usr/bin/env python3
+"""
+Self-contained CNS (Cell / Nature / Science) results-figure toolkit.
+
+Provides:
+- Bundled Helvetica-metric Nimbus Sans font registration with zero DejaVu fallback
+- Workspace palette discovery, persistence, and 5 curated CNS palettes
+- Physical-millimeter layout geometry (never bbox_inches="tight")
+- Compact experimental/analytical workflow micro-schematic & cropped text-free icon helpers
+- Plotted-data SHA-256 invariance verification & PyMuPDF QA audit
+- Canonical figures_final/FigX/ lifecycle, archival, cleanup, and PDF merging
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as _dt
+import hashlib
+import json
+import re
+import shutil
+import zipfile
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib import font_manager
+from matplotlib.colors import LinearSegmentedColormap, to_hex, to_rgb
+from matplotlib.lines import Line2D
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
+from matplotlib.text import Text
+from PIL import Image
+
+
+def _get_fitz() -> Any | None:
+    """Import PyMuPDF lazily so core plotting works cleanly even if pymupdf is absent."""
+    try:
+        import fitz  # type: ignore
+
+        return fitz
+    except ImportError:
+        return None
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
+FONT_DIR = SKILL_DIR / "assets" / "fonts"
+
+FONT_WHITELIST = ("NimbusSans", "Helvetica", "Arial")
+
+# Raw Unicode subscripts/superscripts & glyphs missing from NimbusSans-Regular
+FORBIDDEN_UNICODE_PATTERN = re.compile(r"[₁₂₃₄₅₆₇₈₉₀⁺⁻⁼⁽⁾ₐₑₒₓₕₖₗₘₙₚₛₜ]")
+
+JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
+    "nature": {
+        "name": "Nature",
+        "double_col_mm": 183.0,
+        "one_half_col_mm": 120.0,
+        "single_col_mm": 89.0,
+        "max_height_mm": 247.0,
+        "panel_label_case": "lower",
+        "panel_label_size_pt": 8.0,
+        "title_size_pt": 7.0,
+        "axis_label_size_pt": 6.5,
+        "tick_size_pt": 5.8,
+        "annotation_size_pt": 5.8,
+    },
+    "cell": {
+        "name": "Cell",
+        "double_col_mm": 174.0,
+        "one_half_col_mm": 114.0,
+        "single_col_mm": 85.0,
+        "max_height_mm": 234.0,
+        "panel_label_case": "upper",
+        "panel_label_size_pt": 8.0,
+        "title_size_pt": 7.0,
+        "axis_label_size_pt": 6.5,
+        "tick_size_pt": 5.8,
+        "annotation_size_pt": 5.8,
+    },
+    "science": {
+        "name": "Science",
+        "double_col_mm": 180.0,
+        "one_half_col_mm": 120.0,
+        "single_col_mm": 57.0,
+        "max_height_mm": 240.0,
+        "panel_label_case": "upper",
+        "panel_label_size_pt": 8.0,
+        "title_size_pt": 7.0,
+        "axis_label_size_pt": 6.5,
+        "tick_size_pt": 5.8,
+        "annotation_size_pt": 5.8,
+    },
+}
+
+CNS_PALETTES: dict[str, dict[str, Any]] = {
+    "coral_slate": {
+        "name": "coral_slate",
+        "description": "High-clarity flagship default: coral focal accent paired with steel-blue comparator and charcoal ink.",
+        "primary": "#D84A3A",
+        "secondary": "#3B75A9",
+        "accent": "#E69F00",
+        "positive": "#2A8C6E",
+        "negative": "#B83B3A",
+        "neutral": "#8D96A0",
+        "muted": "#C9D0D8",
+        "ink": "#1F2429",
+        "line": "#303A40",
+        "grid": "#E7ECEF",
+        "categorical": ["#D84A3A", "#3B75A9", "#2A8C6E", "#E69F00", "#7E649E", "#7B8794"],
+    },
+    "sapphire_amber": {
+        "name": "sapphire_amber",
+        "description": "Crisp sapphire hero contrast with warm amber highlight and cool slate controls.",
+        "primary": "#1F629D",
+        "secondary": "#D97B1D",
+        "accent": "#2E8B57",
+        "positive": "#217A62",
+        "negative": "#B63A3A",
+        "neutral": "#8B95A1",
+        "muted": "#CBD3DC",
+        "ink": "#1D242B",
+        "line": "#2F3A44",
+        "grid": "#E8EDF2",
+        "categorical": ["#1F629D", "#D97B1D", "#2E8B57", "#A23E6F", "#5F7D95", "#8B95A1"],
+    },
+    "emerald_teal": {
+        "name": "emerald_teal",
+        "description": "Spatial, physical, and biological harmony: rich teal focal signal paired with terracotta contrast.",
+        "primary": "#1E847F",
+        "secondary": "#C95D3F",
+        "accent": "#446D9C",
+        "positive": "#1E847F",
+        "negative": "#B93F3A",
+        "neutral": "#8A969C",
+        "muted": "#C8D3D6",
+        "ink": "#1B2528",
+        "line": "#2E3B3E",
+        "grid": "#E6EEEE",
+        "categorical": ["#1E847F", "#C95D3F", "#446D9C", "#D49B2A", "#7A6096", "#8A969C"],
+    },
+    "iris_rose": {
+        "name": "iris_rose",
+        "description": "Editorial magenta-indigo contrast suited for multi-state transitions, spectroscopy, and mechanistic comparisons.",
+        "primary": "#A9366E",
+        "secondary": "#3D5D9B",
+        "accent": "#2C8A78",
+        "positive": "#2C8A78",
+        "negative": "#A9366E",
+        "neutral": "#8E939E",
+        "muted": "#CECEDA",
+        "ink": "#20212B",
+        "line": "#343746",
+        "grid": "#EBEBF0",
+        "categorical": ["#A9366E", "#3D5D9B", "#2C8A78", "#D9822B", "#6D7482", "#5989B8"],
+    },
+    "okabe_ito_cns": {
+        "name": "okabe_ito_cns",
+        "description": "Colorblind-safe Okabe-Ito publication adaptation tuned for bright white print contrast.",
+        "primary": "#0072B2",
+        "secondary": "#D55E00",
+        "accent": "#009E73",
+        "positive": "#009E73",
+        "negative": "#D55E00",
+        "neutral": "#8C969E",
+        "muted": "#CBD2D9",
+        "ink": "#1C2127",
+        "line": "#2E353B",
+        "grid": "#E9ECEF",
+        "categorical": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"],
+    },
+}
+
+
+def make_diverging_cmap(neg: str = "#3B75A9", mid: str = "#F7F8FA", pos: str = "#D84A3A") -> LinearSegmentedColormap:
+    return LinearSegmentedColormap.from_list("cns_diverging", [neg, mid, pos], N=256)
+
+
+def make_sequential_cmap(low: str = "#F4F6F8", mid: str = "#6B9AC4", high: str = "#1B436B") -> LinearSegmentedColormap:
+    return LinearSegmentedColormap.from_list("cns_sequential", [low, mid, high], N=256)
+
+
+DIVERGING_CMAP = make_diverging_cmap()
+SEQUENTIAL_CMAP = make_sequential_cmap()
+
+
+def get_orthogonal_cmap(
+    palette_or_name: str | Mapping[str, Any] = "coral_slate",
+    kind: str = "sequential",
+) -> LinearSegmentedColormap:
+    """
+    Return a continuous colormap whose hues stay visually orthogonal to the active
+    categorical group colors, preventing identity-vs-metric confusion on the same canvas.
+    """
+    if isinstance(palette_or_name, str):
+        pname = palette_or_name
+        primary = CNS_PALETTES.get(pname, CNS_PALETTES["coral_slate"])["primary"]
+    else:
+        pname = str(palette_or_name.get("name", "custom"))
+        primary = str(palette_or_name.get("primary", "#D84A3A"))
+
+    # Check if categorical focal color already lives in the teal/emerald family
+    r, g, b = to_rgb(primary)
+    teal_dominant = (pname == "emerald_teal") or (g > r + 0.12 and b > r + 0.10)
+
+    if kind == "diverging":
+        if teal_dominant:
+            return LinearSegmentedColormap.from_list("cns_ortho_div_indigo_ochre", ["#3D5D9B", "#F7F8FA", "#C48B1C"], N=256)
+        return LinearSegmentedColormap.from_list("cns_ortho_div_plum_emerald", ["#6A4C93", "#F7F8FA", "#2A8C6E"], N=256)
+    if kind == "sequential":
+        if teal_dominant:
+            return LinearSegmentedColormap.from_list("cns_ortho_seq_indigo", ["#F5F6F9", "#5C6BC0", "#222B63"], N=256)
+        return LinearSegmentedColormap.from_list("cns_ortho_seq_teal", ["#F5F7F6", "#4C9085", "#163E42"], N=256)
+    raise KeyError(f"Unknown colormap kind '{kind}'. Expected 'sequential' or 'diverging'.")
+
+
+def lighten(hex_color: str, amount: float = 0.72) -> str:
+    """Blend hex_color toward white by `amount` in [0, 1]."""
+    rgb = np.array(to_rgb(hex_color), dtype=float)
+    mixed = rgb + (1.0 - rgb) * float(np.clip(amount, 0.0, 1.0))
+    return to_hex(mixed)
+
+
+def _match_known_palette(hex_codes: Sequence[str]) -> str | None:
+    upper_set = {c.upper() for c in hex_codes}
+    best_name: str | None = None
+    best_hits = 0
+    for name, pal in CNS_PALETTES.items():
+        targets = {pal["primary"].upper(), pal["secondary"].upper(), pal["accent"].upper(), *(c.upper() for c in pal["categorical"])}
+        hits = len(upper_set & targets)
+        if hits >= 2 and hits > best_hits:
+            best_hits = hits
+            best_name = name
+    return best_name
+
+
+def discover_or_load_palette(
+    project_root: str | Path,
+    release_dir_name: str = "figures_final",
+) -> dict[str, Any]:
+    """
+    Check workspace for an already-locked palette or existing figure palette clues.
+
+    Priority:
+    1. `<project_root>/<release_dir_name>/palette.json`
+    2. Hex color patterns in existing figure scripts/SVGs under `<project_root>/<release_dir_name>` or `<project_root>/scripts`
+    3. Status='unset' (caller asks user once with 5 curated CNS palettes or custom choice).
+    """
+    root = Path(project_root).resolve()
+    release_dir = root / release_dir_name
+    palette_file = release_dir / "palette.json"
+
+    if palette_file.exists():
+        data = json.loads(palette_file.read_text(encoding="utf-8"))
+        return {
+            "status": "locked",
+            "source": str(palette_file),
+            "palette_name": data.get("palette_name", data.get("name", "custom")),
+            "palette": data.get("palette", data),
+        }
+
+    # Inspect existing figure artifacts or plotting scripts for consistent hex tokens
+    hex_counts: dict[str, int] = {}
+    hex_re = re.compile(r"#[0-9A-Fa-f]{6}\b")
+    skip_colors = {"#FFFFFF", "#000000", "#1F2429", "#303A40", "#F7F8FA"}
+    scan_roots = [p for p in (release_dir, root / "scripts", root / "figures") if p.exists()]
+    for base in scan_roots:
+        for ext in ("*.svg", "*.py"):
+            for path in sorted(base.rglob(ext))[:40]:
+                try:
+                    txt = path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for h in hex_re.findall(txt):
+                    hu = h.upper()
+                    if hu not in skip_colors:
+                        hex_counts[hu] = hex_counts.get(hu, 0) + 1
+
+    if hex_counts:
+        ranked_hex = [k for k, _ in sorted(hex_counts.items(), key=lambda kv: -kv[1])[:8]]
+        matched = _match_known_palette(ranked_hex)
+        if matched is not None:
+            return {
+                "status": "inferred",
+                "source": str(scan_roots[0]),
+                "palette_name": matched,
+                "palette": dict(CNS_PALETTES[matched]),
+                "observed_hex": ranked_hex,
+            }
+        if len(ranked_hex) >= 2:
+            inferred = dict(CNS_PALETTES["coral_slate"])
+            inferred["name"] = "workspace_inferred"
+            inferred["primary"] = ranked_hex[0]
+            inferred["secondary"] = ranked_hex[1]
+            inferred["categorical"] = ranked_hex[:6]
+            return {
+                "status": "inferred",
+                "source": str(scan_roots[0]),
+                "palette_name": "workspace_inferred",
+                "palette": inferred,
+                "observed_hex": ranked_hex,
+            }
+
+    return {
+        "status": "unset",
+        "source": None,
+        "palette_name": None,
+        "palette": None,
+        "available_presets": {k: v["description"] for k, v in CNS_PALETTES.items()},
+    }
+
+
+def save_project_palette(
+    project_root: str | Path,
+    palette_or_name: str | Mapping[str, Any] = "coral_slate",
+    release_dir_name: str = "figures_final",
+    custom_overrides: Mapping[str, Any] | None = None,
+) -> Path:
+    """Persist the chosen palette cleanly to `<project_root>/<release_dir_name>/palette.json`."""
+    root = Path(project_root).resolve()
+    release_dir = root / release_dir_name
+    release_dir.mkdir(parents=True, exist_ok=True)
+
+    if isinstance(palette_or_name, str):
+        if palette_or_name not in CNS_PALETTES:
+            raise KeyError(f"Unknown preset palette '{palette_or_name}'. Options: {sorted(CNS_PALETTES)}")
+        pal = dict(CNS_PALETTES[palette_or_name])
+        pal_name = palette_or_name
+    else:
+        pal = dict(CNS_PALETTES["coral_slate"])
+        pal.update(dict(palette_or_name))
+        pal_name = str(pal.get("name", "custom"))
+
+    if custom_overrides:
+        pal.update(dict(custom_overrides))
+
+    # Check deuteranopia/grayscale separation between primary and secondary hues
+    r1, g1, b1 = to_rgb(pal["primary"])
+    r2, g2, b2 = to_rgb(pal["secondary"])
+    d1 = np.array([0.625 * r1 + 0.375 * g1, 0.7 * g1 + 0.3 * r1, b1])
+    d2 = np.array([0.625 * r2 + 0.375 * g2, 0.7 * g2 + 0.3 * r2, b2])
+    lum_diff = abs((0.2126 * r1 + 0.7152 * g1 + 0.0722 * b1) - (0.2126 * r2 + 0.7152 * g2 + 0.0722 * b2))
+    cvd_dist = float(np.linalg.norm(d1 - d2))
+
+    payload: dict[str, Any] = {
+        "palette_name": pal_name,
+        "locked_at_utc": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "palette": pal,
+    }
+    if cvd_dist < 0.22:
+        payload["contrast_warning"] = (
+            f"Low deuteranopia separation between primary ({pal['primary']}) and secondary "
+            f"({pal['secondary']}) (CVD dist={cvd_dist:.2f}, lum diff={lum_diff:.2f}); verify colorblind clarity."
+        )
+    out_path = release_dir / "palette.json"
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return out_path
+
+
+def ensure_project_palette(
+    project_root: str | Path,
+    default_preset: str = "coral_slate",
+    release_dir_name: str = "figures_final",
+) -> dict[str, Any]:
+    """
+    Zero-friction workspace palette resolver:
+    - Reuse locked or inferred palette when present.
+    - Otherwise immediately persist `default_preset` to `palette.json` and return it
+      without blocking execution.
+    """
+    info = discover_or_load_palette(project_root, release_dir_name=release_dir_name)
+    if info["status"] in {"locked", "inferred"} and info.get("palette"):
+        if info["status"] == "inferred":
+            save_project_palette(project_root, info["palette"], release_dir_name=release_dir_name)
+        return dict(info["palette"])
+    save_project_palette(project_root, default_preset, release_dir_name=release_dir_name)
+    return dict(CNS_PALETTES[default_preset])
+
+
+_ORIG_FIG_DRAW = None
+_STYLE_INSTALLED = False
+
+
+def _enforce_fig_fonts_and_markers(fig: mpl.figure.Figure) -> None:
+    """Force Nimbus Sans on all text artists and convert empty-triangle glyphs on final export."""
+    final_export = bool(getattr(fig, "_cns_final_export", False))
+    for txt in fig.findobj(match=Text):
+        try:
+            txt.set_fontfamily(["Nimbus Sans", "DejaVu Sans"])
+        except Exception:
+            pass
+        if not final_export or not txt.get_visible():
+            continue
+        raw = txt.get_text()
+        if "\u25b3" not in raw:
+            continue
+        # Convert standalone/inline '△' glyph to a crisp vector triangle marker so NimbusSans embeds zero fallback glyphs
+        stripped = raw.strip()
+        if stripped == "\u25b3":
+            x, y = txt.get_position()
+            ax = getattr(txt, "axes", None)
+            transform = txt.get_transform() if ax is not None else fig.transFigure
+            ms = max(4.2, float(txt.get_fontsize()) * 0.72)
+            color = txt.get_color()
+            marker = Line2D(
+                [x],
+                [y],
+                marker="^",
+                markersize=ms,
+                linestyle="none",
+                fillstyle="none",
+                markeredgecolor=color,
+                markeredgewidth=0.95,
+                transform=transform,
+                zorder=txt.get_zorder(),
+                clip_on=txt.get_clip_on(),
+            )
+            marker._cns_generated_marker = True  # type: ignore[attr-defined]
+            if ax is not None:
+                ax.add_artist(marker)
+            else:
+                fig.add_artist(marker)
+            txt.set_visible(False)
+        else:
+            txt.set_text(raw.replace("\u25b3", "\u0394"))
+
+
+def install_cns_style(journal: str = "nature", font_dir: str | Path | None = None) -> dict[str, Any]:
+    """Register bundled NimbusSans fonts and configure flagship journal Matplotlib rcParams."""
+    global _ORIG_FIG_DRAW, _STYLE_INSTALLED
+    if journal not in JOURNAL_PRESETS:
+        raise KeyError(f"Unknown journal preset '{journal}'. Options: {sorted(JOURNAL_PRESETS)}")
+    preset = JOURNAL_PRESETS[journal]
+    fdir = Path(font_dir) if font_dir else FONT_DIR
+    loaded_fonts: list[str] = []
+    for path in sorted(fdir.glob("NimbusSans-*.otf")):
+        font_manager.fontManager.addfont(str(path))
+        loaded_fonts.append(path.name)
+    if not loaded_fonts:
+        raise FileNotFoundError(f"No bundled NimbusSans-*.otf fonts found in {fdir}")
+
+    mpl.rcParams.update(
+        {
+            "text.usetex": False,
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Nimbus Sans", "DejaVu Sans"],
+            "font.size": preset["axis_label_size_pt"],
+            "axes.titlesize": preset["title_size_pt"],
+            "axes.titleweight": "bold",
+            "axes.labelsize": preset["axis_label_size_pt"],
+            "xtick.labelsize": preset["tick_size_pt"],
+            "ytick.labelsize": preset["tick_size_pt"],
+            "legend.fontsize": preset["annotation_size_pt"],
+            "legend.frameon": False,
+            "axes.linewidth": 0.65,
+            "xtick.major.width": 0.55,
+            "ytick.major.width": 0.55,
+            "xtick.major.size": 2.4,
+            "ytick.major.size": 2.4,
+            "axes.edgecolor": "#303A40",
+            "axes.labelcolor": "#1F2429",
+            "text.color": "#1F2429",
+            "xtick.color": "#303A40",
+            "ytick.color": "#303A40",
+            "figure.facecolor": "#FFFFFF",
+            "axes.facecolor": "#FFFFFF",
+            "savefig.facecolor": "#FFFFFF",
+            "savefig.transparent": False,
+            "pdf.fonttype": 42,
+            "ps.fonttype": 42,
+            "svg.fonttype": "none",
+            "mathtext.fontset": "custom",
+            "mathtext.rm": "Nimbus Sans",
+            "mathtext.it": "Nimbus Sans:italic",
+            "mathtext.bf": "Nimbus Sans:bold",
+            "mathtext.sf": "Nimbus Sans",
+            "mathtext.cal": "Nimbus Sans:italic",
+        }
+    )
+
+    if not _STYLE_INSTALLED:
+        _ORIG_FIG_DRAW = mpl.figure.Figure.draw
+
+        def _cns_draw(self: mpl.figure.Figure, renderer: Any) -> Any:
+            _enforce_fig_fonts_and_markers(self)
+            return _ORIG_FIG_DRAW(self, renderer)
+
+        mpl.figure.Figure.draw = _cns_draw  # type: ignore[method-assign]
+        _STYLE_INSTALLED = True
+
+    return preset
+
+
+def mm_to_in(mm: float) -> float:
+    return float(mm) / 25.4
+
+
+def make_mm_figure(
+    width_mm: float | None = None,
+    height_mm: float = 135.0,
+    journal: str = "nature",
+) -> mpl.figure.Figure:
+    """Create a Matplotlib Figure sized to exact physical millimeters."""
+    preset = install_cns_style(journal=journal)
+    w_mm = float(width_mm) if width_mm is not None else float(preset["double_col_mm"])
+    h_mm = float(height_mm)
+    fig = plt.figure(figsize=(mm_to_in(w_mm), mm_to_in(h_mm)), facecolor="#FFFFFF")
+    fig._cns_journal = journal  # type: ignore[attr-defined]
+    fig._width_mm = w_mm  # type: ignore[attr-defined]
+    fig._height_mm = h_mm  # type: ignore[attr-defined]
+    return fig
+
+
+def ax_mm(
+    fig: mpl.figure.Figure,
+    left_mm: float,
+    bottom_mm: float,
+    width_mm: float,
+    height_mm: float,
+    spines: Sequence[str] = ("bottom", "left"),
+) -> mpl.axes.Axes:
+    """Place an Axes on `fig` using exact millimeter offsets from bottom-left."""
+    w_mm = float(getattr(fig, "_width_mm", fig.get_figwidth() * 25.4))
+    h_mm = float(getattr(fig, "_height_mm", fig.get_figheight() * 25.4))
+    ax = fig.add_axes([left_mm / w_mm, bottom_mm / h_mm, width_mm / w_mm, height_mm / h_mm])
+    ax.set_facecolor("#FFFFFF")
+    for sp in ("top", "right", "bottom", "left"):
+        ax.spines[sp].set_visible(sp in spines)
+        if sp in spines:
+            ax.spines[sp].set_linewidth(0.65)
+            ax.spines[sp].set_color("#303A40")
+    ax.tick_params(direction="out", length=2.4, width=0.55, pad=2.0, colors="#303A40")
+    return ax
+
+
+def text_mm(
+    fig: mpl.figure.Figure,
+    x_mm: float,
+    y_mm: float,
+    s: str,
+    size: float = 7.0,
+    weight: str = "normal",
+    color: str = "#1F2429",
+    ha: str = "left",
+    va: str = "baseline",
+    **kwargs: Any,
+) -> Text:
+    """Place figure-level text using physical millimeters from bottom-left."""
+    w_mm = float(getattr(fig, "_width_mm", fig.get_figwidth() * 25.4))
+    h_mm = float(getattr(fig, "_height_mm", fig.get_figheight() * 25.4))
+    return fig.text(
+        x_mm / w_mm,
+        y_mm / h_mm,
+        s,
+        fontsize=size,
+        fontweight=weight,
+        color=color,
+        ha=ha,
+        va=va,
+        fontfamily="Nimbus Sans",
+        **kwargs,
+    )
+
+
+def panel_label(
+    fig: mpl.figure.Figure,
+    label: str,
+    x_mm: float,
+    y_mm: float,
+    journal: str | None = None,
+    size: float | None = None,
+) -> Text:
+    """Place a journal-formatted panel identifier (`a` for Nature, `A` for Cell/Science)."""
+    j = journal or str(getattr(fig, "_cns_journal", "nature"))
+    preset = JOURNAL_PRESETS.get(j, JOURNAL_PRESETS["nature"])
+    formatted = label.lower() if preset["panel_label_case"] == "lower" else label.upper()
+    pt = size if size is not None else float(preset["panel_label_size_pt"])
+    return text_mm(fig, x_mm, y_mm, formatted, size=pt, weight="bold", color="#1F2429", ha="left", va="top")
+
+
+def rank_tier_colors(
+    n_items: int,
+    focal_idx: int = 0,
+    comparator_indices: Sequence[int] = (1,),
+    palette: Mapping[str, Any] | str = "coral_slate",
+) -> list[str]:
+    """
+    Assign tiered multi-series colors for >=5 comparisons:
+    1 vivid primary hue for the focal series, secondary/accent for key comparator(s),
+    and an ordered neutral slate ladder for background baselines (avoiding rainbow clutter).
+    """
+    pal = CNS_PALETTES[palette] if isinstance(palette, str) else palette
+    colors = ["#8D96A0"] * int(n_items)
+    runners = [idx for idx in comparator_indices if 0 <= idx < n_items and idx != focal_idx]
+    other_indices = [i for i in range(n_items) if i != focal_idx and i not in runners]
+    if other_indices:
+        slate_stops = np.linspace(0.0, 0.72, len(other_indices))
+        for k, idx in enumerate(other_indices):
+            colors[idx] = lighten("#6E7882", float(slate_stops[k]))
+    if runners:
+        colors[runners[0]] = str(pal.get("secondary", "#3B75A9"))
+        for r_idx in runners[1:]:
+            colors[r_idx] = str(pal.get("accent", pal.get("positive", "#2A8C6E")))
+    if 0 <= focal_idx < n_items:
+        colors[focal_idx] = str(pal.get("primary", "#D84A3A"))
+    return colors
+
+
+def add_reference_line(
+    ax: mpl.axes.Axes,
+    value: float = 0.0,
+    orientation: str = "horizontal",
+    diagonal: bool = False,
+    color: str = "#8D96A0",
+    lw: float = 0.6,
+    ls: Any = (0, (3, 2)),
+    zorder: int = 1,
+) -> Line2D:
+    """Draw a subtle dashed zero, threshold, or identity-diagonal anchor line."""
+    if diagonal:
+        x0, x1 = ax.get_xlim()
+        y0, y1 = ax.get_ylim()
+        lo, hi = min(x0, y0), max(x1, y1)
+        return ax.plot([lo, hi], [lo, hi], color=color, linewidth=lw, linestyle=ls, zorder=zorder)[0]
+    if orientation == "vertical":
+        return ax.axvline(value, color=color, linewidth=lw, linestyle=ls, zorder=zorder)
+    return ax.axhline(value, color=color, linewidth=lw, linestyle=ls, zorder=zorder)
+
+
+def add_slim_colorbar(
+    fig: mpl.figure.Figure,
+    mappable: Any,
+    left_mm: float,
+    bottom_mm: float,
+    width_mm: float = 2.2,
+    height_mm: float = 24.0,
+    label: str = "",
+    ticks: Sequence[float] | None = None,
+    orientation: str = "vertical",
+    label_size: float = 6.0,
+    tick_size: float = 5.4,
+) -> mpl.colorbar.Colorbar:
+    """Add a compact, low-chrome CNS colorbar at exact millimeter coordinates."""
+    cax = ax_mm(fig, left_mm, bottom_mm, width_mm, height_mm, spines=("top", "right", "bottom", "left"))
+    for sp in cax.spines.values():
+        sp.set_linewidth(0.45)
+        sp.set_color("#5C6670")
+    cb = fig.colorbar(mappable, cax=cax, orientation=orientation)
+    cb.outline.set_linewidth(0.45)
+    cb.outline.set_edgecolor("#5C6670")
+    if ticks is not None:
+        cb.set_ticks(ticks)
+    cb.ax.tick_params(labelsize=tick_size, length=1.8, width=0.45, pad=1.5, colors="#303A40")
+    if label:
+        if orientation == "vertical":
+            cb.set_label(label, fontsize=label_size, color="#1F2429", labelpad=3.0)
+        else:
+            cb.set_label(label, fontsize=label_size, color="#1F2429", labelpad=2.0)
+    return cb
+
+
+def draw_workflow_node(
+    ax: mpl.axes.Axes,
+    xy: tuple[float, float],
+    width: float,
+    height: float,
+    text: str,
+    facecolor: str = "#F5F7FA",
+    edgecolor: str = "#303A40",
+    textcolor: str = "#1F2429",
+    fontsize: float = 6.0,
+    fontweight: str = "bold",
+    lw: float = 0.7,
+    rounding: float = 0.08,
+) -> FancyBboxPatch:
+    """Draw a rounded vector box for a concise 3-4 step experimental/analytical workflow strip."""
+    patch = FancyBboxPatch(
+        xy,
+        width,
+        height,
+        boxstyle=f"round,pad=0.0,rounding_size={rounding}",
+        facecolor=facecolor,
+        edgecolor=edgecolor,
+        linewidth=lw,
+        clip_on=False,
+    )
+    ax.add_patch(patch)
+    cx = xy[0] + width / 2.0
+    cy = xy[1] + height / 2.0
+    ax.text(
+        cx,
+        cy,
+        text,
+        ha="center",
+        va="center",
+        fontsize=fontsize,
+        fontweight=fontweight,
+        fontfamily="Nimbus Sans",
+        color=textcolor,
+        linespacing=1.15,
+    )
+    return patch
+
+
+def draw_workflow_arrow(
+    ax: mpl.axes.Axes,
+    xy_start: tuple[float, float],
+    xy_end: tuple[float, float],
+    color: str = "#303A40",
+    lw: float = 0.8,
+    mutation_scale: float = 7.5,
+) -> FancyArrowPatch:
+    """Connect adjacent micro-schematic workflow nodes cleanly."""
+    arr = FancyArrowPatch(
+        xy_start,
+        xy_end,
+        arrowstyle="-|>",
+        mutation_scale=mutation_scale,
+        linewidth=lw,
+        color=color,
+        shrinkA=0.0,
+        shrinkB=0.0,
+        clip_on=False,
+    )
+    ax.add_patch(arr)
+    return arr
+
+
+def crop_white_bg_icon(
+    image_path: str | Path,
+    threshold: int = 244,
+    pad_px: int = 4,
+    out_path: str | Path | None = None,
+) -> tuple[np.ndarray, tuple[int, int, int, int]]:
+    """
+    Trim near-white margins from a text-free `#FFFFFF` generated icon/logo PNG
+    and return `(cropped_rgba_array, (x0, y0, x1, y1))`.
+    """
+    img = Image.open(image_path).convert("RGBA")
+    arr = np.asarray(img)
+    rgb = arr[..., :3]
+    alpha = arr[..., 3]
+    non_bg = (alpha > 10) & ((rgb < threshold).any(axis=-1))
+    ys, xs = np.where(non_bg)
+    if len(xs) == 0 or len(ys) == 0:
+        bbox = (0, 0, arr.shape[1], arr.shape[0])
+        cropped = arr
+    else:
+        x0 = max(0, int(xs.min()) - pad_px)
+        y0 = max(0, int(ys.min()) - pad_px)
+        x1 = min(arr.shape[1], int(xs.max()) + 1 + pad_px)
+        y1 = min(arr.shape[0], int(ys.max()) + 1 + pad_px)
+        bbox = (x0, y0, x1, y1)
+        cropped = arr[y0:y1, x0:x1]
+    if out_path is not None:
+        Image.fromarray(cropped).save(out_path)
+    return cropped, bbox
+
+
+def embed_raster_plate(
+    ax: mpl.axes.Axes,
+    image_or_path: str | Path | Image.Image | np.ndarray,
+    width_mm: float,
+    height_mm: float,
+    max_dpi: int = 450,
+    crop_box: tuple[int, int, int, int] | None = None,
+    aspect: str = "auto",
+) -> Any:
+    """
+    Embed a high-resolution imaging/spatial plate into `ax`, downsampling cleanly via
+    Lanczos only when source resolution exceeds `(width_mm, height_mm)` at `max_dpi`
+    so exported vector+raster PDFs remain compact and sharp.
+    """
+    if isinstance(image_or_path, (str, Path)):
+        im = Image.open(image_or_path)
+    elif isinstance(image_or_path, Image.Image):
+        im = image_or_path.copy()
+    else:
+        arr = np.asarray(image_or_path)
+        if np.issubdtype(arr.dtype, np.floating):
+            arr = np.clip(arr * (255.0 if arr.max() <= 1.0 else 1.0), 0, 255).astype(np.uint8)
+        im = Image.fromarray(arr)
+
+    if crop_box is not None:
+        im = im.crop(crop_box)
+
+    src_w, src_h = im.size
+    max_w = max(64, int(round((float(width_mm) / 25.4) * max_dpi)))
+    max_h = max(64, int(round((float(height_mm) / 25.4) * max_dpi)))
+    if src_w > max_w or src_h > max_h:
+        resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
+        im.thumbnail((max_w, max_h), resampling)
+
+    artist = ax.imshow(
+        np.asarray(im),
+        extent=(-0.5, src_w - 0.5, src_h - 0.5, -0.5),
+        aspect=aspect,
+        interpolation="bilinear",
+    )
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_visible(False)
+    return artist
+
+
+def add_scale_bar(
+    ax: mpl.axes.Axes,
+    length_data: float,
+    label: str,
+    loc: str = "lower right",
+    pad_frac: float = 0.06,
+    color: str = "#FFFFFF",
+    lw: float = 1.8,
+    fontsize: float = 5.8,
+    backdrop_alpha: float = 0.35,
+) -> tuple[Line2D, Text]:
+    """Draw a pure-vector physical scale bar and Nimbus Sans vector label inside `ax`."""
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    x_span = abs(x1 - x0)
+    y_span = abs(y1 - y0)
+    x_dir = 1.0 if x1 > x0 else -1.0
+    y_dir = 1.0 if y1 > y0 else -1.0  # +1 for standard y, -1 for inverted image y-axis
+
+    px = pad_frac * x_span
+    py = pad_frac * y_span
+    if "right" in loc:
+        bx1 = x1 - px * x_dir
+        bx0 = bx1 - float(length_data) * x_dir
+    else:
+        bx0 = x0 + px * x_dir
+        bx1 = bx0 + float(length_data) * x_dir
+
+    if "upper" in loc:
+        by = y1 - py * y_dir
+        ly = by - (0.045 * y_span) * y_dir
+        va = "top"
+    else:
+        by = y0 + py * y_dir
+        ly = by + (0.045 * y_span) * y_dir
+        va = "bottom"
+
+    bar = ax.plot([bx0, bx1], [by, by], color=color, linewidth=lw, solid_capstyle="butt", zorder=12)[0]
+    bar._cns_generated_marker = True  # type: ignore[attr-defined]
+    bbox_kw = None
+    if backdrop_alpha > 0:
+        bg = "#1F2429" if color.upper() == "#FFFFFF" else "#FFFFFF"
+        bbox_kw = {"boxstyle": "round,pad=0.14", "facecolor": bg, "alpha": backdrop_alpha, "edgecolor": "none"}
+    txt = ax.text(
+        0.5 * (bx0 + bx1),
+        ly,
+        label,
+        ha="center",
+        va=va,
+        fontsize=fontsize,
+        fontweight="bold",
+        fontfamily="Nimbus Sans",
+        color=color,
+        bbox=bbox_kw,
+        zorder=13,
+    )
+    return bar, txt
+
+
+def add_roi_box(
+    ax: mpl.axes.Axes,
+    xy: tuple[float, float],
+    width: float,
+    height: float,
+    color: str = "#FFFFFF",
+    lw: float = 0.9,
+    ls: str = "--",
+    label: str | None = None,
+    fontsize: float = 5.6,
+) -> Rectangle:
+    """Draw a vector region-of-interest box and optional top-left Nimbus Sans label."""
+    rect = Rectangle(xy, width, height, fill=False, edgecolor=color, linewidth=lw, linestyle=ls, zorder=11)
+    ax.add_patch(rect)
+    if label:
+        y0, y1 = ax.get_ylim()
+        y_dir = 1.0 if y1 > y0 else -1.0
+        offset = 0.02 * abs(y1 - y0)
+        ly = (xy[1] + height + offset) if y_dir > 0 else (xy[1] - offset)
+        ax.text(
+            xy[0],
+            ly,
+            label,
+            ha="left",
+            va="bottom",
+            fontsize=fontsize,
+            fontweight="bold",
+            fontfamily="Nimbus Sans",
+            color=color,
+            zorder=12,
+        )
+    return rect
+
+
+def plotted_data_signature(fig: mpl.figure.Figure) -> str:
+    """
+    Compute a deterministic SHA-256 digest of all quantitative plotted artists
+    (lines, scatter/quadmesh collections, patches/bars, images) so cosmetic/layout edits
+    cannot silently mutate plotted data.
+    """
+    h = hashlib.sha256()
+    for ax_idx, ax in enumerate(fig.axes):
+        h.update(f"AX:{ax_idx}".encode())
+        for line in ax.lines:
+            if getattr(line, "_cns_generated_marker", False):
+                continue
+            xy = np.asarray(line.get_xydata(), dtype=float)
+            h.update(np.round(xy, 8).tobytes())
+        for col in ax.collections:
+            offsets = col.get_offsets()
+            if offsets is not None and len(offsets) > 0:
+                h.update(np.round(np.asarray(offsets, dtype=float), 8).tobytes())
+            arr = col.get_array()
+            if arr is not None:
+                h.update(np.round(np.asarray(arr, dtype=float), 8).tobytes())
+        for p in ax.patches:
+            if isinstance(p, FancyBboxPatch) or isinstance(p, FancyArrowPatch):
+                continue
+            try:
+                bb = p.get_extents()
+                h.update(np.round(np.asarray([bb.x0, bb.y0, bb.x1, bb.y1], dtype=float), 5).tobytes())
+            except Exception:
+                pass
+        for im in ax.images:
+            arr = im.get_array()
+            if arr is not None:
+                h.update(np.round(np.asarray(arr, dtype=float), 8).tobytes())
+    return h.hexdigest()
+
+
+def detect_unicode_fallback_chars(text: str) -> list[str]:
+    """Return any raw Unicode sub/superscript glyphs that would trigger DejaVuSans fallback."""
+    return sorted(set(FORBIDDEN_UNICODE_PATTERN.findall(text)))
+
+
+def check_pdf_fonts_and_bounds(
+    pdf_path: str | Path,
+    max_canvas_chars: int = 42,
+    font_whitelist: Sequence[str] = FONT_WHITELIST,
+    margin_tol_pt: float = 0.5,
+    check_overlaps: bool = True,
+    strict_overlaps: bool = False,
+) -> dict[str, Any]:
+    """
+    Audit a compiled vector PDF using PyMuPDF:
+    - Font whitelist & zero DejaVu fallbacks (blocking)
+    - All text spans strictly inside page bounds (blocking)
+    - Forbidden Unicode sub/superscript scan (blocking)
+    - Pairwise line-block overlap detection skipping diagonal/rotated labels & math adjacency
+      (advisory warning unless `strict_overlaps=True`)
+    - Concise canvas text advisory (`verbose_labels > max_canvas_chars`)
+    """
+    fonts_used: set[str] = set()
+    fallback_fonts: set[str] = set()
+    outside_text: list[dict[str, Any]] = []
+    overlaps: list[dict[str, Any]] = []
+    crowded_labels: list[dict[str, Any]] = []
+    verbose_labels: list[dict[str, Any]] = []
+    unicode_issues: list[dict[str, Any]] = []
+
+    def _is_axis_aligned(dvec: tuple[float, float]) -> bool:
+        dx, dy = abs(dvec[0]), abs(dvec[1])
+        return (dx > 0.98 and dy < 0.2) or (dy > 0.98 and dx < 0.2)
+
+    def _is_horizontal(dvec: tuple[float, float]) -> bool:
+        return abs(dvec[0]) > 0.98 and abs(dvec[1]) < 0.2
+
+    fitz = _get_fitz()
+    if fitz is None:
+        return {
+            "pdf_path": str(pdf_path),
+            "fonts_used": [],
+            "fallback_fonts": [],
+            "outside_text": [],
+            "overlaps": [],
+            "crowded_labels": [],
+            "verbose_labels": [],
+            "unicode_issues": [],
+            "warnings": ["PyMuPDF (fitz) not installed; skipped compiled-PDF vector audit. Run `pip install pymupdf` for full font/bounds checks."],
+            "ok": True,
+            "pymupdf_available": False,
+        }
+
+    doc = fitz.open(str(pdf_path))
+    for page_idx, page in enumerate(doc):
+        rect = page.rect
+        for f in page.get_fonts(full=True):
+            fname = str(f[3] or f[4] or "unknown")
+            fonts_used.add(fname)
+            if not any(w.lower() in fname.lower() for w in font_whitelist):
+                fallback_fonts.add(fname)
+
+        td = page.get_text("dict")
+        line_boxes: list[tuple[fitz.Rect, str, tuple[float, float]]] = []
+        for block in td.get("blocks", []):
+            if block.get("type", 0) != 0:
+                continue
+            for line in block.get("lines", []):
+                spans = [sp for sp in line.get("spans", []) if str(sp.get("text", "")).strip()]
+                if not spans:
+                    continue
+                line_text = "".join(sp["text"] for sp in spans).strip()
+                lbox = fitz.Rect(line["bbox"])
+                dir_vec = tuple(float(v) for v in line.get("dir", (1.0, 0.0)))
+
+                if (
+                    lbox.x0 < rect.x0 - margin_tol_pt
+                    or lbox.y0 < rect.y0 - margin_tol_pt
+                    or lbox.x1 > rect.x1 + margin_tol_pt
+                    or lbox.y1 > rect.y1 + margin_tol_pt
+                ):
+                    outside_text.append({"page": page_idx + 1, "text": line_text, "bbox": tuple(round(v, 2) for v in lbox)})
+
+                bad_u = detect_unicode_fallback_chars(line_text)
+                if bad_u:
+                    unicode_issues.append({"page": page_idx + 1, "text": line_text, "chars": bad_u})
+
+                if len(line_text) > max_canvas_chars:
+                    verbose_labels.append({"page": page_idx + 1, "len": len(line_text), "text": line_text})
+
+                line_boxes.append((lbox, line_text, dir_vec))
+
+        if check_overlaps:
+            for i in range(len(line_boxes)):
+                b1, t1, d1 = line_boxes[i]
+                if not _is_axis_aligned(d1):
+                    continue
+                for j in range(i + 1, len(line_boxes)):
+                    b2, t2, d2 = line_boxes[j]
+                    if not _is_axis_aligned(d2):
+                        continue
+
+                    if _is_horizontal(d1) and _is_horizontal(d2) and len(t1) >= 2 and len(t2) >= 2:
+                        y_ov = min(b1.y1, b2.y1) - max(b1.y0, b2.y0)
+                        if y_ov > 0.5 * min(b1.height, b2.height):
+                            gap = max(b1.x0, b2.x0) - min(b1.x1, b2.x1)
+                            if gap < -0.3:
+                                overlaps.append(
+                                    {
+                                        "page": page_idx + 1,
+                                        "a": t1,
+                                        "b": t2,
+                                        "inter_w": round(-gap, 2),
+                                        "inter_h": round(y_ov, 2),
+                                    }
+                                )
+                            elif -0.3 <= gap < 1.8:
+                                crowded_labels.append(
+                                    {
+                                        "page": page_idx + 1,
+                                        "a": t1,
+                                        "b": t2,
+                                        "gap_pt": round(gap, 2),
+                                    }
+                                )
+                            continue
+
+                    inter = b1 & b2
+                    if inter.is_empty:
+                        continue
+                    same_row = abs(b1.y0 - b2.y0) < 2.2 and abs(d1[0] - d2[0]) < 0.2
+                    if same_row and inter.width < 2.0:
+                        continue
+                    if inter.width > 1.5 and inter.height > 1.5:
+                        overlaps.append(
+                            {
+                                "page": page_idx + 1,
+                                "a": t1,
+                                "b": t2,
+                                "inter_w": round(inter.width, 2),
+                                "inter_h": round(inter.height, 2),
+                            }
+                        )
+
+            # Also detect adjacent labels placed < ~1.2 pt apart that PyMuPDF merged into one span
+            rdict = page.get_text("rawdict")
+            for block in rdict.get("blocks", []):
+                if block.get("type", 0) != 0:
+                    continue
+                for line in block.get("lines", []):
+                    dvec = tuple(float(v) for v in line.get("dir", (1.0, 0.0)))
+                    if not _is_horizontal(dvec):
+                        continue
+                    for sp in line.get("spans", []):
+                        cs = sp.get("chars", [])
+                        if len(cs) < 4:
+                            continue
+                        span_txt = "".join(c.get("c", "") for c in cs).strip()
+                        for k in range(len(cs) - 1):
+                            c1, c2 = cs[k], cs[k + 1]
+                            ch1, ch2 = c1.get("c", ""), c2.get("c", "")
+                            if not ch1 or not ch2 or ch1.isspace() or ch2.isspace():
+                                continue
+                            if (ch1.isalnum() or ch1 in ".)]%") and (ch2.isalnum() or ch2 in "(["):
+                                cgap = float(c2["bbox"][0]) - float(c1["bbox"][2])
+                                if 0.35 <= cgap < 1.8:
+                                    crowded_labels.append(
+                                        {
+                                            "page": page_idx + 1,
+                                            "a": span_txt[: k + 1],
+                                            "b": span_txt[k + 1 :],
+                                            "gap_pt": round(cgap, 2),
+                                            "merged_span": True,
+                                        }
+                                    )
+
+    doc.close()
+    warnings: list[str] = []
+    if overlaps and not strict_overlaps:
+        warnings.append(f"{len(overlaps)} potential text AABB overlaps detected; inspect PNG visually.")
+    if crowded_labels:
+        warnings.append(f"{len(crowded_labels)} adjacent horizontal label pairs have <1.8 pt clearance; inspect PNG for touching headers.")
+    if verbose_labels:
+        warnings.append(f"{len(verbose_labels)} canvas text labels exceed {max_canvas_chars} chars.")
+
+    ok = (
+        len(fallback_fonts) == 0
+        and len(outside_text) == 0
+        and len(unicode_issues) == 0
+        and ((not strict_overlaps) or len(overlaps) == 0)
+    )
+    return {
+        "pdf_path": str(pdf_path),
+        "fonts_used": sorted(fonts_used),
+        "fallback_fonts": sorted(fallback_fonts),
+        "outside_text": outside_text,
+        "overlaps": overlaps,
+        "crowded_labels": crowded_labels,
+        "verbose_labels": verbose_labels,
+        "unicode_issues": unicode_issues,
+        "warnings": warnings,
+        "ok": ok,
+        "pymupdf_available": True,
+    }
+
+
+def _measure_outer_dead_margins_mm(png_path: Path, width_mm: float, height_mm: float) -> dict[str, float]:
+    im = Image.open(png_path).convert("RGB")
+    rgb = np.asarray(im)
+    H, W = rgb.shape[:2]
+    non_white = (rgb < 248).any(axis=-1)
+    ys, xs = np.where(non_white)
+    if len(xs) == 0 or len(ys) == 0:
+        return {"left": width_mm, "right": 0.0, "top": height_mm, "bottom": 0.0}
+    mm_per_px_x = float(width_mm) / float(W)
+    mm_per_px_y = float(height_mm) / float(H)
+    return {
+        "left": round(float(xs.min()) * mm_per_px_x, 1),
+        "right": round(float(W - 1 - xs.max()) * mm_per_px_x, 1),
+        "top": round(float(ys.min()) * mm_per_px_y, 1),
+        "bottom": round(float(H - 1 - ys.max()) * mm_per_px_y, 1),
+    }
+
+
+def export_and_audit(
+    fig: mpl.figure.Figure,
+    out_prefix: str | Path,
+    dpi: int = 300,
+    expected_data_sig: str | None = None,
+    strict: bool = True,
+    max_canvas_chars: int = 42,
+    strict_overlaps: bool = False,
+) -> dict[str, Any]:
+    """
+    Export fixed-mm figure to `<out_prefix>.{pdf,svg,png}` without `bbox_inches="tight"`,
+    verify plotted-data signature invariance, and run PyMuPDF + outer-density audits.
+    """
+    prefix = Path(out_prefix)
+    prefix.parent.mkdir(parents=True, exist_ok=True)
+    fig._cns_final_export = True  # type: ignore[attr-defined]
+
+    actual_sig = plotted_data_signature(fig)
+    if expected_data_sig is not None and actual_sig != expected_data_sig:
+        raise AssertionError(f"Plotted data signature drifted ({actual_sig[:12]} != {expected_data_sig[:12]})")
+
+    pdf_path = prefix.with_suffix(".pdf")
+    svg_path = prefix.with_suffix(".svg")
+    png_path = prefix.with_suffix(".png")
+
+    fig.savefig(pdf_path, dpi=dpi)
+    fig.savefig(svg_path, dpi=dpi)
+    fig.savefig(png_path, dpi=dpi)
+
+    audit = check_pdf_fonts_and_bounds(pdf_path, max_canvas_chars=max_canvas_chars, strict_overlaps=strict_overlaps)
+    w_mm = float(getattr(fig, "_width_mm", fig.get_figwidth() * 25.4))
+    h_mm = float(getattr(fig, "_height_mm", fig.get_figheight() * 25.4))
+    dead_mm = _measure_outer_dead_margins_mm(png_path, w_mm, h_mm)
+    audit["dead_margins_mm"] = dead_mm
+    big_sides = [
+        f"{side}={val}mm"
+        for side, val in dead_mm.items()
+        if val > 16.0 and ((side in ("left", "right") and w_mm >= 70.0) or (side in ("top", "bottom") and h_mm >= 70.0))
+    ]
+    if big_sides:
+        audit.setdefault("warnings", []).append(
+            f"Outer blank margin >16 mm ({', '.join(big_sides)}); consider tightening canvas size or expanding panels for fuller layout."
+        )
+
+    audit["data_signature"] = actual_sig
+    audit["outputs"] = {"pdf": str(pdf_path), "svg": str(svg_path), "png": str(png_path)}
+
+    if strict and not audit["ok"]:
+        raise AssertionError(
+            "CNS PDF QA failed:\n"
+            + json.dumps(
+                {k: audit[k] for k in ("fallback_fonts", "outside_text", "overlaps", "unicode_issues")},
+                indent=2,
+            )
+        )
+    return audit
+
+
+# ---------------------------------------------------------------------------
+# Canonical directory, untouched-figure protection, archival & cleanup helpers
+# ---------------------------------------------------------------------------
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def format_fig_readme(
+    fig_id: str,
+    title: str,
+    question_and_claim: str,
+    setup_and_samples: str,
+    panel_rows: Sequence[Mapping[str, str]],
+    claim_guardrails: Sequence[str] = (),
+    extended_data_items: Sequence[str] = (),
+) -> str:
+    """
+    Generate the standardized 4-section per-figure README.md for seamless handoff
+    from figure generation to manuscript drafting.
+    """
+    lines = [
+        f"# {fig_id} | {title}",
+        "",
+        "Deliverables: `Main.pdf` | `Main.svg` | `Main.png` | `FIGURE_LEGENDS.md` | `Extended_Data/` | `Source_Data/INDEX.csv`",
+        "",
+        "## 1. Scientific Role & Core Claim",
+        question_and_claim.strip(),
+        "",
+        "## 2. Experimental / Analytical Setup & Sample Sizes",
+        setup_and_samples.strip(),
+        "",
+        "## 3. Panel-by-Panel Key Numbers & Extended Data Map",
+        "",
+        "| Panel | Task & Sample Size | Key Values vs Comparators | Takeaway |",
+        "|---|---|---|---|",
+    ]
+    for row in panel_rows:
+        p = str(row.get("panel", "")).replace("|", "/")
+        task = str(row.get("task", "")).replace("|", "/")
+        vals = str(row.get("values", "")).replace("|", "/")
+        take = str(row.get("takeaway", "")).replace("|", "/")
+        lines.append(f"| **{p}** | {task} | {vals} | {take} |")
+
+    if extended_data_items:
+        lines.extend(["", "### Paired Extended Data / Supplementary Figures"])
+        for item in extended_data_items:
+            lines.append(f"- {item.strip()}")
+
+    lines.extend(["", "## 4. Claim Boundaries & Writing Guardrails"])
+    if claim_guardrails:
+        for g in claim_guardrails:
+            lines.append(f"- {g.strip()}")
+    else:
+        lines.append("- State exact scope, comparison baseline, and correlation-vs-causation boundaries explicitly when drafting Results.")
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _audit_single_legend_block(
+    label: str,
+    text: str,
+    min_words: int,
+    max_words: int,
+    descriptive_only: bool,
+) -> dict[str, Any]:
+    word_count = len(re.findall(r"\b[\w'-]+\b", text))
+    has_sample_size = bool(
+        re.search(
+            r"\b(n\s*=|samples?|replicates?|trials?|runs?|observations?|measurements?|specimens?|devices?|subjects?|sites?|events?|batches?|seeds?|folds?|cohorts?|patients?|donors?|cells?|animals?|mice)\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
+    has_dispersion = bool(
+        re.search(r"\b(SD|SEM|s\.d\.|s\.e\.m\.|CI|confidence interval|IQR|interquartile|quantile|boxplot|violin|error bars?)\b", text, re.IGNORECASE)
+    )
+    has_stat_test = bool(
+        re.search(
+            r"(\bP\s*[<=>]|\bFDR\b|\bpadj\b|\btwo-sided\b|\bone-sided\b|\bWilcoxon\b|\bMann[-\s]Whitney\b|\bt-test\b|\bANOVA\b|\bpermutation\b|\blog-rank\b|\bSpearman\b|\bPearson\b|\bFisher\b|\bCox\b|\bWald\b|hazard ratio|\bHR\b|Benjamini|\bBH\b|\bq\s*[<=>]|\bKruskal\b|chi-square|\bchi2\b|mixed-effects|\bGLM\b|\bLMM\b|\bDeLong\b|hypergeometric|exact test|log-normal)",
+            text,
+            re.IGNORECASE,
+        )
+    )
+    is_descriptive = descriptive_only or bool(
+        re.search(r"(all\s+panels\s+are\s+descriptive|no\s+statistical\s+tests?)", text, re.IGNORECASE)
+    )
+    warnings: list[str] = []
+    if word_count < min_words:
+        warnings.append(f"Legend is brief ({word_count} words < {min_words}); ensure panels and abbreviations are self-contained.")
+    elif word_count > max_words:
+        warnings.append(f"Legend is verbose ({word_count} words > {max_words}); move detailed protocol or prose to README/Methods.")
+    if not has_sample_size:
+        warnings.append("No explicit sample-size cue detected (e.g., n = ..., samples, replicates, trials, devices).")
+    if not has_dispersion:
+        warnings.append("No dispersion / center-and-spread cue detected (e.g., mean +/- SD, SEM, 95% CI, IQR/boxplot).")
+    if not has_stat_test and not is_descriptive:
+        warnings.append("No statistical test / P-value cue detected (e.g., two-sided Wilcoxon test, P < 0.05, FDR).")
+    return {
+        "label": label,
+        "word_count": word_count,
+        "has_sample_size": has_sample_size,
+        "has_dispersion": has_dispersion,
+        "has_stat_test": has_stat_test,
+        "warnings": warnings,
+    }
+
+
+def check_legend_completeness(
+    legend_path_or_text: str | Path,
+    min_words: int = 80,
+    max_words: int = 280,
+    descriptive_only: bool = False,
+) -> dict[str, Any]:
+    """
+    Check FIGURE_LEGENDS.md per figure heading block so multi-figure files (e.g., Main + Extended Data)
+    never false-trigger single-figure length caps.
+    """
+    candidate = Path(legend_path_or_text) if isinstance(legend_path_or_text, Path) or (
+        isinstance(legend_path_or_text, str) and "\n" not in legend_path_or_text and Path(legend_path_or_text).exists()
+    ) else None
+    text = candidate.read_text(encoding="utf-8") if candidate is not None else str(legend_path_or_text)
+
+    heading_re = re.compile(
+        r"^(#{1,3}\s+(?:Fig(?:ure|\.)?|Extended\s+Data\s+Fig|Supplementary\s+Fig|ED\d+|S\d+)\b.*)$",
+        re.MULTILINE | re.IGNORECASE,
+    )
+    matches = list(heading_re.finditer(text))
+    if len(matches) <= 1:
+        single = _audit_single_legend_block("Legend", text, min_words, max_words, descriptive_only)
+        return {
+            "block_count": 1,
+            "blocks": [single],
+            "word_count": single["word_count"],
+            "has_sample_size": single["has_sample_size"],
+            "has_dispersion": single["has_dispersion"],
+            "has_stat_test": single["has_stat_test"],
+            "warnings": single["warnings"],
+        }
+
+    blocks: list[dict[str, Any]] = []
+    combined_warnings: list[str] = []
+    for idx, m in enumerate(matches):
+        start = m.start()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        blk_txt = text[start:end].strip()
+        lbl = m.group(1).lstrip("#").strip()
+        res = _audit_single_legend_block(lbl, blk_txt, min_words, max_words, descriptive_only)
+        blocks.append(res)
+        for w in res["warnings"]:
+            combined_warnings.append(f"[{lbl}] {w}")
+
+    return {
+        "block_count": len(blocks),
+        "blocks": blocks,
+        "word_count": sum(b["word_count"] for b in blocks),
+        "has_sample_size": all(b["has_sample_size"] for b in blocks),
+        "has_dispersion": all(b["has_dispersion"] for b in blocks),
+        "has_stat_test": any(b["has_stat_test"] for b in blocks),
+        "warnings": combined_warnings,
+    }
+
+
+def ensure_fig_bundle(
+    release_dir: str | Path,
+    fig_id: str,
+    legend_text: str | None = None,
+    readme_text: str | None = None,
+) -> Path:
+    """Create canonical `<release_dir>/<fig_id>/{Extended_Data, Source_Data}` and optional docs."""
+    fig_dir = Path(release_dir).resolve() / fig_id
+    (fig_dir / "Extended_Data").mkdir(parents=True, exist_ok=True)
+    (fig_dir / "Source_Data").mkdir(parents=True, exist_ok=True)
+    if legend_text is not None:
+        (fig_dir / "FIGURE_LEGENDS.md").write_text(legend_text.rstrip() + "\n", encoding="utf-8")
+    elif not (fig_dir / "FIGURE_LEGENDS.md").exists():
+        (fig_dir / "FIGURE_LEGENDS.md").write_text(
+            f"# {fig_id} Legend\n\n- Telegraphic caption (80-280 words): state panel subject, sample sizes (`n`), error-bar definition (SD/SEM/CI/IQR), statistical test with sidedness/FDR, and symbol key.\n",
+            encoding="utf-8",
+        )
+
+    if readme_text is not None:
+        (fig_dir / "README.md").write_text(readme_text.rstrip() + "\n", encoding="utf-8")
+    elif not (fig_dir / "README.md").exists():
+        default_readme = format_fig_readme(
+            fig_id=fig_id,
+            title="Figure Handoff Notes",
+            question_and_claim="Summarize the central scientific question and hero takeaway here.",
+            setup_and_samples="Summarize cohorts, baselines, assays/benchmarks, and sample sizes (`n`) here.",
+            panel_rows=[{"panel": "a", "task": "Describe task", "values": "Key metrics vs baseline", "takeaway": "1-line conclusion"}],
+            claim_guardrails=["Keep causal/predictive scope aligned strictly with the tested design."],
+        )
+        (fig_dir / "README.md").write_text(default_readme, encoding="utf-8")
+    return fig_dir
+
+
+def snapshot_untouched_figures(
+    release_dir: str | Path,
+    exclude_figs: Sequence[str] = (),
+) -> dict[str, str]:
+    """Capture SHA-256 digests of every file inside sibling `Fig*` folders not in `exclude_figs`."""
+    rdir = Path(release_dir).resolve()
+    excl = set(exclude_figs)
+    snap: dict[str, str] = {}
+    if not rdir.exists():
+        return snap
+    for sub in sorted(rdir.iterdir()):
+        if not sub.is_dir() or not re.match(r"^Fig\d+$", sub.name) or sub.name in excl:
+            continue
+        for fpath in sorted(sub.rglob("*")):
+            if fpath.is_file():
+                snap[str(fpath.relative_to(rdir))] = _sha256_file(fpath)
+    return snap
+
+
+def verify_untouched_figures(release_dir: str | Path, snapshot: Mapping[str, str]) -> None:
+    """Raise AssertionError if any snapshotted sibling figure file changed or went missing."""
+    rdir = Path(release_dir).resolve()
+    drifted: list[str] = []
+    for rel, expected_hash in snapshot.items():
+        fpath = rdir / rel
+        if not fpath.exists():
+            drifted.append(f"MISSING:{rel}")
+        elif _sha256_file(fpath) != expected_hash:
+            drifted.append(f"CHANGED:{rel}")
+    if drifted:
+        raise AssertionError("Untouched figure files drifted: " + ", ".join(drifted))
+
+
+def archive_superseded_figure(
+    release_dir: str | Path,
+    fig_id: str,
+    tag: str,
+    archive_root: str | Path | None = None,
+    files_to_archive: Sequence[str] | None = None,
+) -> Path | None:
+    """
+    Archive superseded structural figure outputs into
+    `<archive_root>/<YYYYMMDD>_<fig_id>_<tag>/` before overwriting the canonical slot.
+    """
+    rdir = Path(release_dir).resolve()
+    fig_dir = rdir / fig_id
+    if not fig_dir.exists():
+        return None
+    stamp = _dt.datetime.now().strftime("%Y%m%d")
+    safe_tag = re.sub(r"[^A-Za-z0-9_-]+", "_", tag).strip("_") or "superseded"
+    aroot = Path(archive_root).resolve() if archive_root else rdir.parent / "archive" / "figures_superseded"
+    dest = aroot / f"{stamp}_{fig_id}_{safe_tag}"
+    copied = 0
+    if files_to_archive is None:
+        targets = [p for p in fig_dir.rglob("*") if p.is_file()]
+    else:
+        targets = [fig_dir / rel for rel in files_to_archive if (fig_dir / rel).is_file()]
+    if not targets:
+        return None
+    dest.mkdir(parents=True, exist_ok=True)
+    for src in targets:
+        rel = src.relative_to(fig_dir)
+        out = dest / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, out)
+        copied += 1
+    return dest if copied > 0 else None
+
+
+def cleanup_scratch_files(
+    target_dir: str | Path,
+    patterns: Sequence[str] = ("*.tmp", "*.bak", "*_draft*", "*_old*", "*_v[0-9]*", "._*"),
+) -> list[str]:
+    """Delete transient draft/scratch files from a canonical release directory."""
+    tdir = Path(target_dir).resolve()
+    removed: list[str] = []
+    if not tdir.exists():
+        return removed
+    for pat in patterns:
+        for p in sorted(tdir.rglob(pat)):
+            if p.is_file():
+                p.unlink()
+                removed.append(str(p.relative_to(tdir)))
+    return removed
+
+
+def write_source_data_index(fig_dir: str | Path, entries: Sequence[Mapping[str, str]]) -> Path:
+    """Write `Source_Data/INDEX.csv` listing panel, file, description, and columns."""
+    fdir = Path(fig_dir).resolve()
+    sdir = fdir / "Source_Data"
+    sdir.mkdir(parents=True, exist_ok=True)
+    index_path = sdir / "INDEX.csv"
+    fieldnames = ["panel", "file", "description", "columns"]
+    with index_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in entries:
+            writer.writerow({k: row.get(k, "") for k in fieldnames})
+    return index_path
+
+
+def verify_source_data_index(fig_dir: str | Path) -> list[dict[str, str]]:
+    """Verify `Source_Data/INDEX.csv` exists and every listed file is present and non-empty."""
+    fdir = Path(fig_dir).resolve()
+    sdir = fdir / "Source_Data"
+    index_path = sdir / "INDEX.csv"
+    if not index_path.exists():
+        raise FileNotFoundError(f"Missing {index_path}")
+    rows: list[dict[str, str]] = []
+    with index_path.open("r", newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            rel = row.get("file", "").strip()
+            if not rel:
+                raise ValueError(f"Blank file entry in {index_path}: {row}")
+            fpath = sdir / rel
+            if not fpath.exists() or fpath.stat().st_size == 0:
+                raise FileNotFoundError(f"Missing or empty Source_Data file referenced by INDEX.csv: {fpath}")
+            rows.append(row)
+    return rows
+
+
+def _fig_sort_key(path: Path) -> tuple[int, str]:
+    m = re.search(r"(\d+)", path.name)
+    return (int(m.group(1)) if m else 999999, path.name)
+
+
+def rebuild_combined_pdfs(
+    release_dir: str | Path,
+    main_out: str = "Main_Figures_All.pdf",
+    ed_out: str = "Extended_Data_All.pdf",
+) -> dict[str, Any]:
+    """Assemble sorted multi-page Main and Extended Data PDFs at `<release_dir>` root."""
+    fitz = _get_fitz()
+    if fitz is None:
+        return {
+            "main_pdf": None,
+            "extended_data_pdf": None,
+            "warning": "PyMuPDF (fitz) not installed; skipped multi-page PDF merge.",
+        }
+    rdir = Path(release_dir).resolve()
+    fig_dirs = sorted([d for d in rdir.iterdir() if d.is_dir() and re.match(r"^Fig\d+$", d.name)], key=_fig_sort_key)
+
+    main_doc = fitz.open()
+    for d in fig_dirs:
+        mp = d / "Main.pdf"
+        if mp.exists():
+            with fitz.open(str(mp)) as src:
+                main_doc.insert_pdf(src)
+    main_path = rdir / main_out
+    if len(main_doc) > 0:
+        main_doc.save(str(main_path))
+    main_doc.close()
+
+    ed_doc = fitz.open()
+    for d in fig_dirs:
+        ed_dir = d / "Extended_Data"
+        if not ed_dir.exists():
+            continue
+        for ep in sorted(ed_dir.glob("*.pdf")):
+            with fitz.open(str(ep)) as src:
+                ed_doc.insert_pdf(src)
+    ed_path = rdir / ed_out
+    if len(ed_doc) > 0:
+        ed_doc.save(str(ed_path))
+    ed_doc.close()
+
+    return {
+        "main_pdf": str(main_path) if main_path.exists() else None,
+        "extended_data_pdf": str(ed_path) if ed_path.exists() else None,
+    }
+
+
+def _extract_first_section(md_text: str, heading_prefix: str) -> str:
+    m = re.search(rf"^##\s*{re.escape(heading_prefix)}[^\n]*\n(.*?)(?=\n##\s|\Z)", md_text, re.DOTALL | re.MULTILINE)
+    if not m:
+        return ""
+    body = re.sub(r"\s+", " ", m.group(1)).strip()
+    return body[:260] + ("..." if len(body) > 260 else "")
+
+
+def build_ai_handoff_package(
+    release_dir: str | Path,
+    out_dir: str | Path,
+    zip_out: str | Path | None = None,
+    story_outline_path: str | Path | None = None,
+    data_resources_path: str | Path | None = None,
+    max_source_file_mb: float = 15.0,
+) -> dict[str, Any]:
+    """
+    On-demand only: Assemble a self-contained, lightweight manuscript-writing handoff
+    folder (and optional ZIP) from `release_dir`, excluding oversized Source_Data binaries.
+    """
+    rdir = Path(release_dir).resolve()
+    odir = Path(out_dir).resolve()
+    odir.mkdir(parents=True, exist_ok=True)
+
+    combined = rebuild_combined_pdfs(rdir)
+    copied_files: list[str] = []
+    skipped_large_source: list[dict[str, Any]] = []
+    max_bytes = float(max_source_file_mb) * 1024.0 * 1024.0
+
+    for top_name in ("Main_Figures_All.pdf", "Extended_Data_All.pdf", "palette.json"):
+        src = rdir / top_name
+        if src.is_file():
+            shutil.copy2(src, odir / top_name)
+            copied_files.append(top_name)
+
+    fig_dirs = sorted([d for d in rdir.iterdir() if d.is_dir() and re.match(r"^Fig\d+$", d.name)], key=_fig_sort_key)
+    fig_summaries: list[dict[str, str]] = []
+
+    for d in fig_dirs:
+        dst_fig = odir / d.name
+        dst_fig.mkdir(parents=True, exist_ok=True)
+
+        for fname in ("Main.pdf", "Main.png", "README.md", "FIGURE_LEGENDS.md"):
+            src = d / fname
+            if src.is_file():
+                shutil.copy2(src, dst_fig / fname)
+                copied_files.append(f"{d.name}/{fname}")
+
+        ed_src = d / "Extended_Data"
+        ed_count = 0
+        if ed_src.is_dir():
+            ed_dst = dst_fig / "Extended_Data"
+            ed_dst.mkdir(parents=True, exist_ok=True)
+            for ep in sorted(ed_src.iterdir()):
+                if ep.is_file() and ep.suffix.lower() in {".pdf", ".png"}:
+                    shutil.copy2(ep, ed_dst / ep.name)
+                    copied_files.append(f"{d.name}/Extended_Data/{ep.name}")
+                    if ep.suffix.lower() == ".pdf":
+                        ed_count += 1
+
+        sd_src = d / "Source_Data"
+        if sd_src.is_dir():
+            sd_dst = dst_fig / "Source_Data"
+            sd_dst.mkdir(parents=True, exist_ok=True)
+            for sp in sorted(sd_src.rglob("*")):
+                if not sp.is_file():
+                    continue
+                rel_sd = sp.relative_to(sd_src)
+                if sp.name == "INDEX.csv" or sp.stat().st_size <= max_bytes:
+                    target = sd_dst / rel_sd
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(sp, target)
+                    copied_files.append(f"{d.name}/Source_Data/{rel_sd}")
+                else:
+                    skipped_large_source.append(
+                        {"file": f"{d.name}/Source_Data/{rel_sd}", "size_mb": round(sp.stat().st_size / (1024.0 * 1024.0), 2)}
+                    )
+
+        readme_p = d / "README.md"
+        title_line = d.name
+        claim_snippet = "See per-figure README.md"
+        if readme_p.is_file():
+            rtxt = readme_p.read_text(encoding="utf-8", errors="ignore")
+            hm = re.search(r"^#\s+(.+)$", rtxt, re.MULTILINE)
+            if hm:
+                title_line = hm.group(1).strip()
+            extracted = _extract_first_section(rtxt, "1.")
+            if extracted:
+                claim_snippet = extracted
+        fig_summaries.append({"fig_id": d.name, "title": title_line, "claim": claim_snippet, "ed_count": str(ed_count)})
+
+    # 01_OVERALL_STORY_AND_PLAN.md
+    story_src = Path(story_outline_path).resolve() if story_outline_path else (rdir / "STORY_OUTLINE.md")
+    story_dst = odir / "01_OVERALL_STORY_AND_PLAN.md"
+    if story_src.is_file():
+        shutil.copy2(story_src, story_dst)
+    else:
+        slines = ["# Overall Story & Figure Plan", "", "> Auto-distilled from per-figure READMEs. Let the author's stated narrative spine govern prose structure.", ""]
+        for fs in fig_summaries:
+            slines.append(f"- **{fs['title']}** (`{fs['fig_id']}`, ED={fs['ed_count']}): {fs['claim']}")
+        story_dst.write_text("\n".join(slines).rstrip() + "\n", encoding="utf-8")
+    copied_files.append("01_OVERALL_STORY_AND_PLAN.md")
+
+    # 02_DATA_RESOURCES.md (optional)
+    res_src = Path(data_resources_path).resolve() if data_resources_path else (rdir / "DATA_RESOURCES.md")
+    has_data_resources = False
+    if res_src.is_file():
+        shutil.copy2(res_src, odir / "02_DATA_RESOURCES.md")
+        copied_files.append("02_DATA_RESOURCES.md")
+        has_data_resources = True
+
+    # 00_START_HERE_AI_GUIDE.md
+    guide_lines = [
+        "# Manuscript Writing Handoff Guide",
+        "",
+        "Self-contained figure, legend, and structured per-figure specification package exported for manuscript writing.",
+        "",
+        "## Reading Order",
+        "1. `01_OVERALL_STORY_AND_PLAN.md` — High-level narrative spine & figure progression.",
+    ]
+    if has_data_resources:
+        guide_lines.append("2. `02_DATA_RESOURCES.md` — Released dataset/atlas specifications & access details.")
+        guide_lines.append("3. `Fig*/README.md` & `Fig*/FIGURE_LEGENDS.md` — Verified panel metrics, sample sizes, and claim guardrails.")
+        guide_lines.append("4. `Main_Figures_All.pdf` & `Extended_Data_All.pdf` — Complete compiled vector figures.")
+    else:
+        guide_lines.append("2. `Fig*/README.md` & `Fig*/FIGURE_LEGENDS.md` — Verified panel metrics, sample sizes, and claim guardrails.")
+        guide_lines.append("3. `Main_Figures_All.pdf` & `Extended_Data_All.pdf` — Complete compiled vector figures.")
+
+    guide_lines.extend(["", "## Figure Inventory", "", "| Figure | Title | Extended Data PDFs |", "|---|---|---:|"])
+    for fs in fig_summaries:
+        guide_lines.append(f"| `{fs['fig_id']}` | {fs['title']} | {fs['ed_count']} |")
+
+    if skipped_large_source:
+        guide_lines.extend(
+            [
+                "",
+                f"## Omitted Oversized Source Files (> {max_source_file_mb:.1f} MB)",
+                "Summary `Source_Data/INDEX.csv` files are preserved; large raw tables stay on the compute server:",
+            ]
+        )
+        for item in skipped_large_source:
+            guide_lines.append(f"- `{item['file']}` ({item['size_mb']} MB)")
+
+    (odir / "00_START_HERE_AI_GUIDE.md").write_text("\n".join(guide_lines).rstrip() + "\n", encoding="utf-8")
+    copied_files.append("00_START_HERE_AI_GUIDE.md")
+
+    zip_result: str | None = None
+    if zip_out is not None:
+        zp = Path(zip_out).resolve()
+        zp.parent.mkdir(parents=True, exist_ok=True)
+        root_name = odir.name
+        with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+            for f in sorted(odir.rglob("*")):
+                if f.is_file():
+                    zf.write(f, arcname=str(Path(root_name) / f.relative_to(odir)))
+        zip_result = str(zp)
+
+    return {
+        "handoff_dir": str(odir),
+        "zip_path": zip_result,
+        "combined_pdfs": combined,
+        "figure_count": len(fig_summaries),
+        "copied_count": len(copied_files),
+        "skipped_large_source": skipped_large_source,
+        "has_data_resources": has_data_resources,
+    }
