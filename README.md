@@ -93,6 +93,16 @@ Browse it before designing a composite: study how high-impact papers establish h
 
 ## Quick Start
 
+### The simplest install is a sentence
+
+You do not need to read any flags. Tell the agent you already use:
+
+> Install the CNS Skills from `https://github.com/daydayup-xq/cns-skills` on this machine, run its self-check, and tell me which skills are available.
+
+The agent clones the repo, runs `python3 install.py`, verifies the four skills, and reports the detected environments. That is the whole setup.
+
+If you prefer to drive it yourself:
+
 ```bash
 git clone https://github.com/daydayup-xq/cns-skills.git
 cd cns-skills
@@ -111,6 +121,24 @@ python3 install.py --workspace /path/to/repo   # installs to <repo>/.agents/skil
 
 - `cns-research-skill`, `cns-writing-skill`, and `cns-evolve-skill` run on **Python 3.9+ standard library only** (zero installs).
 - `cns-results-figure-skill` uses `pip install matplotlib numpy pillow pymupdf` (`pymupdf` is optional and degrades gracefully).
+
+### Keep one research harness
+
+These four skills intentionally cover the whole pipeline, so they overlap with generic "research manager", "experiment tracker", and "paper workflow" skills. If two harnesses both claim `.cns/`, the truth map, phase state, or the run ledger, they will fight: duplicated prompts, conflicting layouts, and an agent that obeys whichever rule it read last.
+
+Before installing, ask your agent to list its installed skills and remove the research-management skills you are not actively using. A simple rule: **one owner per responsibility** — one research harness, one figure workflow, one writing workflow. `python3 install.py --uninstall` cleanly removes CNS skills if you want to compare first.
+
+### First run: small by design, brownfield included
+
+**A fresh project**
+
+> Use `$cns-research-skill` to initialize a clean `.cns/` workspace, pin our thesis and phase focus, and scaffold `src/`, `eval/`, `configs/`, and `outputs/`.
+
+**An existing project**
+
+> Use `$cns-research-skill` to adopt this repo. Scan first, show me duplicate versions and orphan results, and do not modify anything until I approve.
+
+Adoption is read-only by default; `--apply` writes the truth map and `.rgignore`, and `--tidy` archives files only after explicit approval. You do not need to reorganize the repo before starting — migrate in place.
 
 ### Try saying to your agent
 

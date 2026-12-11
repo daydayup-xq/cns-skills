@@ -93,6 +93,16 @@
 
 ## 快速开始
 
+### 最简单的安装方式，是一句话
+
+不需要读任何参数，直接告诉你正在用的 Agent：
+
+> 把 `https://github.com/daydayup-xq/cns-skills` 里的 CNS Skills 安装到这台机器上，跑一遍自检，然后告诉我哪些技能可用。
+
+Agent 会自己 clone、执行 `python3 install.py`、验证四套技能，并汇报探测到的环境。整个安装就结束了。
+
+如果你想自己动手：
+
 ```bash
 git clone https://github.com/daydayup-xq/cns-skills.git
 cd cns-skills
@@ -111,6 +121,24 @@ python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills
 
 - `cns-research-skill`、`cns-writing-skill` 与 `cns-evolve-skill` 仅依赖 **Python 3.9+ 标准库**，零三方安装。
 - `cns-results-figure-skill` 需要 `pip install matplotlib numpy pillow pymupdf`（`pymupdf` 可选，缺失时温和降级）。
+
+### 只保留一套科研管理 Skill
+
+这四套技能有意覆盖完整链路，因此会和通用的“科研管理”“实验追踪”“论文工作流”类 Skill 产生职责重叠。如果两套 Harness 同时声称管理 `.cns/`、真源索引、阶段状态或 run ledger，它们一定会打架：提示重复、目录冲突，Agent 最后读到哪条规则就听哪条。
+
+安装前，建议让 Agent 列出已安装的 Skill，清理掉你并不常用的科研管理类 Skill。原则很简单：**一个职责只留一个主人**——一套科研 Harness、一套绘图流程、一套写作流程。如果只想先对比再决定，可以用 `python3 install.py --uninstall` 干净地移除 CNS 技能。
+
+### 初次上手很轻，老项目也能直接迁移
+
+**全新项目**
+
+> 用 `$cns-research-skill` 初始化一个干净的 `.cns/` 工作区，锁定研究主旨与阶段重心，并搭好 `src/`、`eval/`、`configs/`、`outputs/`。
+
+**已有项目**
+
+> 用 `$cns-research-skill` 接管这个仓库。先只做扫描，告诉我重复版本和孤儿结果，在我确认之前不要改动任何文件。
+
+接管默认是只读的；`--apply` 才写入真源索引与 `.rgignore`，`--tidy` 只有在明确批准后才会归档文件。你不需要先把仓库整理好——可以原地迁移，边用边收敛。
 
 ### 在对话中直接使用
 
