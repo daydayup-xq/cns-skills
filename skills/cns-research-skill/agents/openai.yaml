@@ -1,0 +1,8 @@
+interface:
+  display_name: "CNS Research Lab"
+  short_description: "Long-horizon AI research harness with truth indexing, crazy-scientist ideation, and verifiable provenance"
+  brand_color: "#2A8C6E"
+  default_prompt: "Use $cns-research-skill to organize ground truth, align our research thesis and phase focus, evolve clean hypotheses, and run verifiable experiments."
+
+policy:
+  allow_implicit_invocation: true

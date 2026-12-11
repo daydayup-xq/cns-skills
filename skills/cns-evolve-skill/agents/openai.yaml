@@ -1,0 +1,8 @@
+interface:
+  display_name: "CNS Harness Evolve (RRSI)"
+  short_description: "Regularized local skill self-improvement, active bloat pruning, and scrubbed upstream GitHub feedback"
+  brand_color: "#7A4EA8"
+  default_prompt: "Use $cns-evolve-skill to triage skill friction, prune useless accumulated modules, apply regularized local RSI edits, or draft a scrubbed upstream GitHub issue with a minimal fix."
+
+policy:
+  allow_implicit_invocation: true

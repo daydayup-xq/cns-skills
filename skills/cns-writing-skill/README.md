@@ -1,5 +1,7 @@
 # `cns-writing-skill`
 
+> **Status: Beta** (`v2.3.0-beta`) — handoff fields may still change.
+
 A discipline-agnostic AI agent skill for planning, drafting, revising, and reviewing academic manuscripts—combining empirical journal-habit calibration, zero-fabrication grounding from figure handoff notes, stdlib-only citation/hygiene checks, and zero-context blind review.
 
 Full agent instructions live in [`SKILL.md`](./SKILL.md) and [`references/`](./references/).

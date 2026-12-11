@@ -11,8 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SKILLS_DIR = ROOT / "skills"
 EXPECTED_FILE_COUNTS = {
+    "cns-research-skill": 8,
     "cns-results-figure-skill": 16,
     "cns-writing-skill": 7,
+    "cns-evolve-skill": 6,
 }
 FIXED_ZIP_DT = (2026, 1, 1, 0, 0, 0)
 

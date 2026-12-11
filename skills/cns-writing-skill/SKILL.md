@@ -1,9 +1,9 @@
 ---
 name: cns-writing-skill
 description: "End-to-end, stage-gated workflow for planning, drafting, and revising flagship academic manuscripts (Cell, Nature, Science, and domain venues). Supports Chinese and English prompts (写论文, 学术论文, 论文改写, manuscript writing), automatic ingestion of figure-handoff READMEs and data resource docs, express surgical edits for local revisions, deterministic BibTeX and hygiene checks, empirical venue-habit calibration, and zero-context dual-lens blind review."
-license: "MIT"
+license: "PolyForm-Noncommercial-1.0.0"
 metadata:
-  version: "2.3.0"
+  version: "2.3.0-beta"
   runtime: "Python 3.9+ stdlib (manuscript_hygiene.py)"
 ---
 

@@ -1,6 +1,6 @@
 # Third-Party Notices & Assets
 
-All scripts, documentation, templates, and prompts in `cns-skills` are licensed under the **MIT License** ([LICENSE](./LICENSE)), except the bundled font assets noted below.
+All scripts, documentation, templates, and prompts in `cns-skills` are licensed under the **PolyForm Noncommercial License 1.0.0** ([LICENSE](./LICENSE)), except the bundled font assets noted below. Noncommercial and academic use is free; commercial use requires a separate license from the copyright holder.
 
 ## Bundled Fonts: URW++ Nimbus Sans (`NimbusSans-*.otf`)
 

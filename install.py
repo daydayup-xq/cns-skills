@@ -13,9 +13,11 @@ ROOT = Path(__file__).resolve().parent
 SKILLS_SRC = ROOT / "skills"
 
 SKILL_ALIASES: dict[str, tuple[str, ...]] = {
-    "all": ("cns-results-figure-skill", "cns-writing-skill"),
+    "all": ("cns-research-skill", "cns-results-figure-skill", "cns-writing-skill", "cns-evolve-skill"),
+    "research": ("cns-research-skill",),
     "figure": ("cns-results-figure-skill",),
     "writing": ("cns-writing-skill",),
+    "evolve": ("cns-evolve-skill",),
 }
 
 
@@ -26,6 +28,7 @@ def _agent_roots() -> dict[str, Path]:
         "codex": home / ".codex" / "skills",
         "antigravity": home / ".gemini" / "config" / "skills",
         "cursor": home / ".cursor" / "skills",
+        "agents": home / ".agents" / "skills",
     }
 
 
@@ -99,13 +102,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--skill",
-        choices=("all", "figure", "writing"),
+        choices=("all", "research", "figure", "writing", "evolve"),
         default="all",
         help="Which skill(s) to install or remove (default: all).",
     )
     parser.add_argument(
         "--target",
-        choices=("auto", "claude", "codex", "antigravity", "cursor", "all"),
+        choices=("auto", "claude", "codex", "antigravity", "cursor", "agents", "all"),
         default="auto",
         help="Target agent home skill directory (default: auto-detect existing agents).",
     )

@@ -1,9 +1,9 @@
 ---
 name: cns-results-figure-skill
 description: "Create, triage, plot, audit, and package Cell, Nature, and Science (CNS) publication-grade scientific results figures with millimeter precision, bundled Helvetica-metric fonts, zero-friction orthogonal palettes, visual-anchor selection (hero panel or homogeneous small-multiples), structured 4-section per-figure READMEs, canonical FigX directories, and optional AI manuscript handoff packaging."
-license: "MIT (scripts & docs); AGPL-3.0 with font-embedding exception (assets/fonts)"
+license: "PolyForm-Noncommercial-1.0.0 (scripts & docs); AGPL-3.0 with font-embedding exception (assets/fonts)"
 metadata:
-  version: "2.3.0"
+  version: "2.3.0-beta"
   journals: "Cell, Nature, Science"
   runtime: "Python 3.9+ (matplotlib, numpy, pillow; optional pymupdf for PDF audit)"
 ---
@@ -12,7 +12,7 @@ metadata:
 
 Build flagship **Cell**, **Nature**, and **Science** (CNS) results figures across any scientific or engineering discipline using exact physical millimeter geometry, bundled Helvetica-metric typography, universal visual hierarchy rules, automated audits, and writer-ready `FigX/README.md` handoff memory.
 
-Works 100% standalone, and shakes hands natively with **`cns-writing-skill`** via `figures_final/STORY_OUTLINE.md`, 4-section `FigX/README.md`, `FIGURE_LEGENDS.md`, and optional `DATA_RESOURCES.md`.
+Works 100% standalone, ingests upstream verified `Source_Data/experiment_summary.csv` + `PROVENANCE.md` + `EXPERIMENT_STORY_HANDOFF.md` from **`cns-research-skill`** when present, and shakes hands natively with **`cns-writing-skill`** via `figures_final/STORY_OUTLINE.md`, 4-section `FigX/README.md`, `FIGURE_LEGENDS.md`, and optional `DATA_RESOURCES.md`.
 
 **Importing the bundled kit from any working directory**: Add `<skill_dir>/scripts` (where `<skill_dir>` is the folder containing this `SKILL.md`) to `sys.path`:
 ```python

@@ -37,8 +37,10 @@ def _parse_frontmatter(skill_md: Path) -> dict[str, str]:
 class TestPackagingAndPurity(unittest.TestCase):
     def test_skill_frontmatter_contract(self) -> None:
         for skill_dir in (
+            REPO_ROOT / "skills" / "cns-research-skill",
             REPO_ROOT / "skills" / "cns-results-figure-skill",
             REPO_ROOT / "skills" / "cns-writing-skill",
+            REPO_ROOT / "skills" / "cns-evolve-skill",
         ):
             sm = skill_dir / "SKILL.md"
             self.assertTrue(sm.is_file())
@@ -106,19 +108,22 @@ class TestPackagingAndPurity(unittest.TestCase):
             ws = Path(tmp) / "project"
             ws.mkdir()
             installed = pkg_install.install_skills(skill_choice="all", workspace=ws, uninstall=False)
-            self.assertEqual(len(installed), 2)
+            self.assertEqual(len(installed), 4)
+            self.assertTrue((ws / ".agents" / "skills" / "cns-research-skill" / "SKILL.md").is_file())
             self.assertTrue((ws / ".agents" / "skills" / "cns-results-figure-skill" / "SKILL.md").is_file())
             self.assertTrue((ws / ".agents" / "skills" / "cns-writing-skill" / "SKILL.md").is_file())
+            self.assertTrue((ws / ".agents" / "skills" / "cns-evolve-skill" / "SKILL.md").is_file())
 
             removed = pkg_install.install_skills(skill_choice="all", workspace=ws, uninstall=True)
-            self.assertEqual(len(removed), 2)
-            self.assertFalse((ws / ".agents" / "skills" / "cns-results-figure-skill").exists())
+            self.assertEqual(len(removed), 4)
+            self.assertFalse((ws / ".agents" / "skills" / "cns-research-skill").exists())
+            self.assertFalse((ws / ".agents" / "skills" / "cns-evolve-skill").exists())
 
     def test_deterministic_release_build(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp) / "dist"
             built = pkg_build.build_release(dist_dir=dist, verify_counts=True)
-            for key in ("cns-results-figure-skill", "cns-writing-skill"):
+            for key in ("cns-research-skill", "cns-results-figure-skill", "cns-writing-skill", "cns-evolve-skill"):
                 zp = built[key]
                 self.assertTrue(zp.is_file())
                 with zipfile.ZipFile(zp, "r") as zf:
