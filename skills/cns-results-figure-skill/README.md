@@ -6,6 +6,10 @@ A discipline-agnostic AI agent skill for turning verified data into publication-
 
 Full agent instructions live in [`SKILL.md`](./SKILL.md) and [`references/`](./references/).
 
+## Figure Inspiration
+
+Before designing a composite, browse **[CNS Paper Figure Gallery](https://daydayup-xq.github.io/cns-paper-figure-gallery/)** — a continuously updated library of *Cell*, *Nature*, and *Science* main figures and experimental result figures, indexed by visual archetype, palette, and discipline with DOI provenance. Study the hierarchy, hero-panel choice, and panel economy of high-impact figures; reproduce the method, never another paper's content.
+
 ## Installation
 
 Recommended (from the repository root):

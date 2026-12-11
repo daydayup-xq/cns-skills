@@ -6,7 +6,7 @@ All notable releases of `cns-skills` are documented here.
 
 ### Changed
 - **Licensing**: relicensed the entire suite from MIT to the **PolyForm Noncommercial License 1.0.0**. Personal, academic, teaching, and other noncommercial use remains free; commercial use now requires a separate license from the copyright holder. Bundled `Nimbus Sans` fonts keep their own AGPL-3.0 + font-embedding exception.
-- **Documentation**: rewrote `README.md` and `README.zh-CN.md` around the suite's design philosophy, disk-truth architecture, and beta status; all four skills are now explicitly marked `beta` in badges, version metadata, and per-skill READMEs.
+- **Documentation**: rewrote `README.md` and `README.zh-CN.md` around the suite's design philosophy, disk-truth architecture, and beta status; all four skills are now explicitly marked `beta` in badges, version metadata, and per-skill READMEs. Added a **Learn from Great Figures** section linking the [CNS Paper Figure Gallery](https://daydayup-xq.github.io/cns-paper-figure-gallery/) as a companion inspiration library for high-impact figure design.
 
 ### Added
 - **`cns-research-skill`** (`skills/cns-research-skill/`): a lean, Python 3.9+ stdlib-only research harness patch designed to sit upstream of `cns-results-figure-skill` and `cns-writing-skill`:

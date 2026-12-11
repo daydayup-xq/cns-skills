@@ -73,6 +73,14 @@ Each arrow is a plain file on disk, never a hidden conversation state. Use one s
 
 ---
 
+## Learn from Great Figures
+
+A figure is the first impression of a paper — before anyone reads the abstract, they see the layout, the hierarchy, and the focal point. **[CNS Paper Figure Gallery](https://daydayup-xq.github.io/cns-paper-figure-gallery/)** is a companion, continuously updated library of *Cell*, *Nature*, and *Science* main figures (Fig. 1 / graphical abstracts) and experimental result figures (Fig. 2–6), indexed by visual archetype, palette, discipline, and journal tier, with full DOI provenance and AI-palette export.
+
+Browse it before designing a composite: study how high-impact papers establish hierarchy, choose a hero panel, restrain color, and keep panel economy. Then let `cns-results-figure-skill` reproduce the *discipline* — never the specific paper's content.
+
+---
+
 ## Quick Start
 
 ```bash
