@@ -25,6 +25,16 @@ Frontier agents already write experiment scripts, plotting code, and academic pr
 
 ---
 
+## Why We Built This
+
+Most research-oriented agent skills we tried were **heavy**. A one-paragraph edit triggered a multi-phase ceremony. Dozens of mandatory rules, state files, and checklists consumed context before any real work began. Handoffs were formalized into rituals, and the scaffolding often got in the way more than the research did. The stronger the model, the more the framework felt like something to *operate* rather than something to *use*.
+
+This suite is a deliberate reaction to that weight. A skill should be almost invisible in normal use and only make itself felt at the moment it prevents a specific mistake. That is why every design choice here favors subtraction: patch the failure instead of teaching the model, keep continuity on disk instead of in ceremony, gate only fragile invariants, and delete rules that no longer earn their keep.
+
+We would rather ship four small skills that disappear into your workflow than one grand framework you have to manage.
+
+---
+
 ## Design Philosophy
 
 ### 1. Patch the failure, not the researcher
