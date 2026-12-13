@@ -1,8 +1,8 @@
 interface:
   display_name: "CNS Research Lab"
-  short_description: "Plan research tracks, test hypotheses, and trace results to evidence"
+  short_description: "Explore bold hypotheses and verify evidence across studies"
   brand_color: "#2A8C6E"
-  default_prompt: "Use $cns-research-skill to check existing work, ask before splitting an independent question into a new track, and test each claim with verifiable evidence."
+  default_prompt: "Use $cns-research-skill to check prior evidence and ask before splitting an independent question into a new track. For hypothesis exploration, compare 3–5 candidates including 1–2 wildcards pairwise before selecting a test."
 
 policy:
   allow_implicit_invocation: true

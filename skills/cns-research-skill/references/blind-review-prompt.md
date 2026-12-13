@@ -20,7 +20,7 @@ Skip immediately whenever the user explicitly overrides review.
 ### Artifact Packet (Pass ONLY This — No Chat History)
 1. **North Star Thesis & Current Phase Focus** (copied from top of `.cns/NOW.md`).
 2. **Item Under Review**:
-   - *For Ideation Review*: the 4-slot hypothesis card(s), target limitation evidence, and literature search summary.
+   - *For Ideation Review* supply the complete candidate set, four-part hypothesis cards, pairwise selection rationale, evidence of the limitation and literature search summary.
    - *For Promotion / Ablation Review*: `cns_lab.py lineage` output, relevant `.cns/runs/<run_id>/manifest.json` + `metrics.json`, core code diff (`git diff` / `.cns/runs/<run_id>/code.patch`), and `.cns/KNOWLEDGE.md`.
 
 ---
@@ -53,6 +53,8 @@ Read as an intelligent outsider who refuses to be impressed by big words:
 
 #### Lens 2 — Crazy Scientist & Occam's Razor Audit (PASS / REVISE / REJECT)
 Read as a bold first-principles scientist hunting for real breakthroughs:
+For ideation, require 3–5 distinct candidates including 1–2 wildcards that challenge basic assumptions.
+Return REVISE if the quota, distinct premises, learning from wildcard failure or pairwise rationale is missing.
 1. Patch-stacking check: Is this bolting yet another loss/regularizer/knob onto a
    bloated pipeline instead of fixing the root cause?
 2. Subtraction challenge: What half of this change could be deleted while keeping the

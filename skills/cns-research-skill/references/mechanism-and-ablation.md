@@ -14,8 +14,9 @@ Tag every recorded run (`--tier`) by the strength of evidence it provides, match
 | **`L1`** | Standard Pilot | Clean single-run / representative benchmark run plus key diagnostic probes | Credible comparison against baseline, promotion candidate, cross-trajectory evolution input |
 | **`L2`** | Confirmation & Attribution | Full target benchmarks, multi-metric breakdown (exposing any regressions), ablations, and multi-seed checks where variance matters | Champion certification and publication-grade figure handoff |
 
-Choose the smallest test that preserves the mechanism. For example, a frozen representation can screen a readout cheaply, but a training objective may also change that representation. Before recommending the objective, train a matched baseline and candidate end to end on one representative model. Hold the evaluation population, initialization policy and budget fixed where possible. State which settings remain untested.
+Verify core premises at L0/L1 before spending full-scale multi-seed L2 compute. Never reject an idea on an under-converged proxy. Allow the scale and training horizon needed for its predicted signal to emerge.
 
+Choose the smallest test that preserves the mechanism. A frozen representation can screen a readout cheaply, but a training objective may also change that representation. Before recommending the objective, train a matched baseline and candidate end to end on one representative model. Hold the evaluation population, initialization policy and budget fixed where possible. State which settings remain untested.
 
 ---
 
@@ -27,7 +28,7 @@ Choose the smallest test that preserves the mechanism. For example, a frozen rep
 - **Lock Code at Launch Time for Async Jobs**: for background/tmux/multi-GPU runs, call `cns_lab.py start --hyp ... --gpu ... --pid ... --log ...` **at launch** so the exact starting `git commit` + `code.patch` is frozen before you edit code for parallel work; finalize later with `cns_lab.py verdict --run-id ... --verdict ... --metric ...`.
 - **Git Ratchet & Dead-Code Cleanup**: Isolate parallel edits and use distinct output paths. Before retiring a variant, check which tracks still depend on its code and artifacts.
 - **Prevent Script Pile-Up**: keep one-off probes in `scratch/`, bind them into immutable snapshots with `--attach scratch/foo.py`, promote genuinely reusable probes to `eval/`/`src/`, and sweep stale scratch files with `cns_lab.py gc`.
-- **Prevent silent drift**: lock canonical evals/splits with `cns_lab.py freeze`, keep raw logs on disk in `.cns/runs/<run_id>/`, and inspect selectively via `cns_lab.py query --run-id ... --tail-log 80`. If blocked, note the cause and next check on the affected track.
+- **Prevent silent drift**. Lock canonical evals and splits with `freeze`, keep raw run logs and inspect them via `query --run-id ID --tail-log 80`. If the same crash persists after 2–3 fixes, stop retrying that path. Record the blocker and next check on the track, leave the scientific verdict open and continue independent work.
 
 ---
 
@@ -43,7 +44,11 @@ After each substantive run or batch, grade the run (`cns_lab.py verdict --run-id
 - **`engineer`**: the underlying mechanism or intermediate probe shows genuine promise, but a specific, diagnosable implementation, optimization, or coupling issue holds back the aggregate score. Fix the root cause and **re-run under the same `hyp_id` (new `run_id`)** so bug/OOM fixes do not bloat the hypothesis tree; only spawn a child hypothesis (`--parent Hxx`) for a structural mechanism change.
 - **`bad`**: the core hypothesis is falsified, gains vanish under fair evaluation, or complexity outweighs value. Preserve the failure trace and retire only code owned by this experiment.
 
-After a batch, record the evidence once with `lesson --hyp H01 --kind confirmed|ruled_out|anomaly --evidence R-... --summary "..."`. Distinguish an engineering failure from evidence against the hypothesis. When the conclusion changes, revise the relevant finding in `.cns/KNOWLEDGE.md` with the isolated change, effect, limits and run IDs. Keep full tables and chronology in the study. Use `lesson --kind harness` for reusable operational fixes.
+**After every experimental batch**, record a `lesson` with run IDs and update the affected section of `.cns/KNOWLEDGE.md`, even when the decision stands. Use this comparison to keep the reasoning recoverable.
+
+> Isolated change → metric, probe and runtime deltas → transferable rule and its limits
+
+Distinguish failed execution, missing conditions and evidence against the hypothesis. Include trade-offs, ruled-out explanations, anomalies and the updated frontier. Keep full tables and chronology in the study. Use `lesson --kind harness` for reusable operational fixes.
 
 ---
 
@@ -60,7 +65,7 @@ Ablation is **not** a passive appendix table—it is the mechanism that turns a 
    - Remove or replace each core component of your proposed method one at a time under aligned evaluation.
    - Expose regressions on secondary metrics or datasets instead of burying them in one average.
 3. **Minimal Core Subtraction -> Reverse Method Refinement**:
-   - Explicitly test stripping the method down to its single highest-leverage mechanism.
+   - Strip the method down to its strongest mechanism and test whether 80–100% of the gain survives against the same baseline.
    - If removing secondary losses or auxiliary modules keeps virtually all of the gain (or improves generalization), **reverse-refine the method**:
      - Create a clean `refinement` hypothesis (`--kind refinement`) removing the dead weight.
      - **Keep the previous Champion intact** until the simplified revision empirically proves itself on all affected evaluations (any structural change invalidates prior numbers—never mix pre- and post-change metrics).

@@ -246,6 +246,53 @@ class TestCnsLab(unittest.TestCase):
             self.assertNotEqual(_run_cli(ws, "export-figure", "--runs", rid, "--out", "figure")[0], 0)
             self.assertEqual(_run_cli(ws, "verify")[0], 0)
 
+    def test_exploration_requirements_reach_the_agent_and_reviewer(self) -> None:
+        # Shortening the entry point once made the mandatory exploration round optional.
+        skill = SCRIPT_DIR.parent
+        for text in ((skill / "SKILL.md").read_text(encoding="utf-8"),
+                     (skill / "references/scientist-ideation.md").read_text(encoding="utf-8"),
+                     (skill / "references/blind-review-prompt.md").read_text(encoding="utf-8"),
+                     cns_lab._agents_anchor_body()):
+            with self.subTest(source=text[:60]):
+                self.assertRegex(text, r"3[–-]5[^\n]*1[–-]2[^\n]*(?i:wildcard)")
+                self.assertIn("pairwise", text.lower())
+        ideation = (skill / "references/scientist-ideation.md").read_text(encoding="utf-8")
+        self.assertRegex(ideation, r"80[–-]100%")
+        self.assertRegex(ideation, r"2 consecutive [^\n]*diagnostic signal")
+
+    def test_scientific_warnings_belong_to_the_affected_track(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+
+            def call(*args: str) -> str:
+                rc, out, err = _run_cli(ws, *args)
+                self.assertEqual(rc, 0, err)
+                return out
+
+            call("init", "--primary-metric", "acc:higher")
+            call("hyp", "add", "--track", "alpha", "--title", "add_gate", "--total-losses", "4",
+                 "--limitation", "l", "--plain", "a", "--prediction", "p", "--falsify", "f")
+            call("track", "zeta", "--note", "An independent question")
+            for score in ("0.8", "0.7", "0.6", "0.5"):
+                call("record", "--hyp", "H01", "--tier", "L1", "--verdict", "good", "--metric", f"acc={score}")
+            page = (ws / ".cns/NOW.md").read_text(encoding="utf-8")
+            affected, other = page.split("### alpha")[1].split("### zeta")
+            for warning in ("OVER-PATCHED", "PLATEAU DETECTED"):
+                self.assertIn(warning, affected)
+                self.assertNotIn(warning, other)
+                self.assertNotIn(warning, call("status", "--track", "zeta"))
+            self.assertIn("H01", affected)
+            self.assertIn("L1", affected)
+            self.assertIn("same claim", affected)
+            self.assertIn("wildcard", affected.lower())
+            st = json.loads(call("status", "--track", "alpha", "--json"))
+            self.assertEqual(st["over_patched_alerts"], ["H01"])
+            signal = st["comparison_groups"][0]["plateau"]["message"]
+            self.assertIn("same claim", signal)
+            self.assertIn("wildcard", signal.lower())
+            for run in st["recent_runs"]:
+                self.assertIn(run["run_id"], signal)
+
     def test_a_proxy_or_another_track_cannot_create_a_plateau(self) -> None:
         truth = {"project": {"primary_metric": "acc:higher"}}
 

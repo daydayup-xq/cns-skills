@@ -414,10 +414,12 @@ def _agents_anchor_body() -> str:
         "- Invoke `cns_lab.py` via the installed `cns-research-skill` (`python3 <cns-research-skill>/scripts/cns_lab.py ...`).\n"
         "- Before searching for datasets, model scripts, baselines, or prior metrics, run `cns_lab.py status` (or `where <query>`) **and** read `.cns/NOW.md`, `.cns/KNOWLEDGE.md`, and `.cns/HARNESS_NOTES.md`.\n"
         "- Respect the **North Star Thesis**, **Current Phase Focus** and registered **Env / Python**. Reuse existing tracks. For an independent new question, ask once whether to open a separate track or keep it in the current study. Honor prior decisions and keep the project phase unchanged unless explicitly redirected.\n"
+        "- Every hypothesis exploration round requires 3–5 distinct candidates including 1–2 wildcards that challenge basic premises. Check `lineage --full`, state a mechanism prediction and falsifier for each, then compare them pairwise before choosing what to run.\n"
+        "- Never narrow the scientific question to local data or reject a mechanism on an under-converged proxy. On `OVER-PATCHED` or `PLATEAU DETECTED`, follow the skill's subtraction and pivot rules for the affected branch.\n"
         "- Treat `.cns/TRUTH_MAP.json` as an allowlist: run only registered active/baseline/champion methods and cite only verified runs in `.cns/ledger/runs.jsonl`. Place third-party baselines in `base_src/` and one-off probe scripts in `scratch/` (sweep via `cns_lab.py gc`).\n"
         "- Follow `status --track NAME` and `where TEXT` to the evidence. Record launches with `run` or `start`, inspect `compare` before grading `good`, then `verdict`. Check jobs and artifacts before acting. Respect ownership and pauses.\n"
         "- Write new research notes in the user's language and script unless they request another. Preserve quotes, identifiers and raw evidence.\n"
-        "- When a decision changes, replace its `track NAME --note` and distill scoped findings with run IDs in `.cns/KNOWLEDGE.md`. Keep history in the linked study.\n"
+        "- After every experimental batch, record a `lesson` and update `.cns/KNOWLEDGE.md` with run IDs, the isolated change, metric, probe and runtime deltas, and the scoped conclusion. Replace `track NAME --note` when a decision changes. Keep history in the linked study.\n"
         "- Log project/server quirks once via `cns_lab.py lesson --kind harness` into `.cns/HARNESS_NOTES.md`."
     )
 
@@ -737,13 +739,14 @@ RECORD_LABELS = {
     "tracks": "Research tracks", "runs": "runs", "latest_hyp": "Latest hypothesis",
     "latest_graded": "Latest graded run", "running": "Running", "unknown": "Check host or PID",
     "exited": "Exited, reconcile", "pending": "Awaiting verdict", "uncited": "Review for knowledge",
-    "patch": "Isolate the mechanism before adding complexity.",
+    "patch": "Stop stacking tweaks. Test the minimal core or challenge a different premise.",
+    "pivot": "Check that the runs test the same claim. On a confirmed plateau, stop tweaks and combine complementary methods or test a wildcard.",
     "scratch": "Scratch Hygiene", "reuse": "Check for reusable scripts before gc.",
     "datasets": "datasets", "methods": "registered methods", "lessons": "lessons",
     "groups": "comparison groups", "plateaus": "plateau alerts",
     "lookup": "Use `status --track NAME` for jobs and comparisons, `where TEXT` for evidence and `query --track NAME` for runs.",
     "knowledge": "Research Knowledge Graph", "shared": "Shared findings", "by_track": "By research question",
-    "revise": "Revise the relevant conclusion when evidence changes. Keep chronology in the study.",
+    "revise": "Update the relevant finding after every experimental batch. Keep chronology in the study.",
     "transfer": "Keep conclusions that transfer across studies here, with scope and run IDs.",
     "findings": "Group findings by track. Keep trade-offs, ruled-out explanations, anomalies and the next discriminating test.",
     "harness": "Project Harness Notes", "handoff": "Handoff",
@@ -1033,9 +1036,10 @@ def _detect_plateau(truth: dict[str, Any], runs: list[dict[str, Any]], window: i
             stale_streak += 1
 
     if best_rid and stale_streak >= window:
+        recent = ", ".join(str(r["run_id"]) for r in evaluated[-window:])
         return True, (
             f"Last {stale_streak} evaluated runs have not beaten verified best `{m_name}` ({best_rid}). "
-            "Check whether these runs test the same claim before changing direction."
+            f"Recent runs [{recent}]. {RECORD_LABELS['pivot']}"
         )
     return False, ""
 
@@ -1268,8 +1272,13 @@ def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any
         info = tracks.get(name, {})
         summaries[name] = {k: info[k] for k in ("note", "study", "updated_at") if info.get(k)}
         summaries[name].update(runs=0, running=[], exited=[], unknown=[], pending=[], uncited=[])
+    over_patched = []
     for h in hyps:
-        summaries[h["track"]]["latest_hyp"] = f"{h['id']} {h['title']}"
+        info = summaries[h["track"]]
+        info["latest_hyp"] = f"{h['id']} {h['title']}"
+        if h.get("status") == "active" and h.get("over_patched"):
+            over_patched.append(h["id"])
+            info.setdefault("over_patched", []).append(h["id"])
     for lesson in lessons:
         if lesson["kind"] != "harness":
             summaries[lesson["track"]]["latest_lesson"] = lesson
@@ -1305,7 +1314,7 @@ def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any
         "tracks": sorted(names - {"main"}), "track_summary": summaries,
         **_progress(truth, runs), **fresh,
         "champion_hyp": champ,
-        "over_patched_alerts": [h["id"] for h in hyps if h.get("status") == "active" and h.get("over_patched")],
+        "over_patched_alerts": over_patched,
         "recent_runs": runs[-5:],
     }
 
@@ -1360,6 +1369,8 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "")
         "", f"## {t['tracks']}",
     ])
     jobs = {j["run_id"]: j for j in data["running_jobs"]}
+    groups = data["comparison_groups"]
+    stalled = [g for g in groups if g["plateau"]["detected"]]
     for name, info in data["track_summary"].items():
         study = f" · `{info['study']}`" if info.get("study") else ""
         lines.append(f"\n### {name} · {t['runs']} {info['runs']}{study}")
@@ -1384,15 +1395,19 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "")
                         j = jobs[rid]
                         lines.append(f"  - {rid} · {j['state']} · {j['method_id']} · GPU {j['gpus']} · PID {j['pid']} · `{j['log_path']}`")
 
-    if data["over_patched_alerts"]:
-        lines.append(f"- OVER-PATCHED · {', '.join(data['over_patched_alerts'])}. {t['patch']}")
+        if info.get("over_patched"):
+            lines.append(f"- OVER-PATCHED · {', '.join(info['over_patched'])} · {t['patch']}")
+        if not focus:  # Focused status includes the full diagnostic in _progress_lines.
+            for g in stalled:
+                if g["track"] == name:
+                    scope = f"{g['data_id'] or '-'} / {g['tier']} / {g['eval_hash'] or '-'}"
+                    lines.append(f"- PLATEAU DETECTED · {scope} · {t['pivot']}")
+
     if data["scratch_files_count"] > SCRATCH_WARN_THRESHOLD:
         lines.append(f"- {t['scratch']} · {data['scratch_files_count']} · {t['reuse']}")
     if focus:
         lines.extend(_progress_lines(data))
     else:
-        groups = data["comparison_groups"]
-        stalled = [g for g in groups if g["plateau"]["detected"]]
         lines.extend(["", f"{data['datasets_count']} {t['datasets']} · {data['methods_count']} {t['methods']} · "
                       f"{data['lessons_count']} {t['lessons']} · {t['groups']} {len(groups)} · {t['plateaus']} {len(stalled)}",
                       t["lookup"]])

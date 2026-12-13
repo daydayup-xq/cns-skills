@@ -4,6 +4,8 @@
 
 Keep one shared project and follow each research question from decision to evidence. Start with [the skill](SKILL.md). The CLI needs Python 3.9+ and no extra packages.
 
+Every [Crazy Scientist exploration round](references/scientist-ideation.md) requires 3–5 distinct candidates including 1–2 wildcards that challenge a basic assumption. The agent compares them pairwise before committing compute, even if the budget covers only one experiment. Record the rationale in the study so another researcher can challenge the selection.
+
 ## Research tracks
 
 Single-study work uses `main` automatically. The agent asks once when a separate question needs its own success criterion. A new method testing the same claim stays in place.
