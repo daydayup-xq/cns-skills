@@ -2,6 +2,11 @@
 
 All notable releases of `cns-skills` are documented here.
 
+## Unreleased
+
+- The research agent asks before separating an independent question. Optional research tracks follow hypothesis ancestry and can be queried without switching the whole project's phase.
+- Group comparisons by track, dataset, evidence tier and evaluation hash to avoid false plateaus. Simplify experiment planning around the intended claim and its smallest informative test.
+
 ## v2.4.0-beta (2026-12-11) — Long-Horizon Research Skill (`cns-research-skill`)
 
 ### Changed

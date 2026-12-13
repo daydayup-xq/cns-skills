@@ -14,9 +14,8 @@ Tag every recorded run (`--tier`) by the strength of evidence it provides, match
 | **`L1`** | Standard Pilot | Clean single-run / representative benchmark run plus key diagnostic probes | Credible comparison against baseline, promotion candidate, cross-trajectory evolution input |
 | **`L2`** | Confirmation & Attribution | Full target benchmarks, multi-metric breakdown (exposing any regressions), ablations, and multi-seed checks where variance matters | Champion certification and publication-grade figure handoff |
 
-**Two boundaries**:
-- Do not burn full-scale multi-seed `L2` compute before core premises hold.
-- Do not prematurely kill an idea on an under-converged toy proxy when the mechanism genuinely requires realistic scale or training horizon to emerge.
+Choose the smallest test that preserves the mechanism. For example, a frozen representation can screen a readout cheaply, but a training objective may also change that representation. Before recommending the objective, train a matched baseline and candidate end to end on one representative model. Hold the evaluation population, initialization policy and budget fixed where possible. State which settings remain untested.
+
 
 ---
 
@@ -26,7 +25,7 @@ Tag every recorded run (`--tier`) by the strength of evidence it provides, match
 - **1-Step Smoke Before Multi-Hour Burn**: before launching a long run (or after resuming with major code changes), pass a minimal end-to-end smoke check (train step + eval + checkpoint save/load + metric output, zero NaN).
 - **You own execution mechanics & maximize free GPUs**: choose direct `cns_lab.py run` (quiet-by-default to prevent `tqdm`/warning context rot; pass `--timeout` to kill deadlocks) or background `tmux`/multi-GPU jobs. Utilize any GPU with adequate free VRAM/compute (leave modest headroom; never kill unrelated processes).
 - **Lock Code at Launch Time for Async Jobs**: for background/tmux/multi-GPU runs, call `cns_lab.py start --hyp ... --gpu ... --pid ... --log ...` **at launch** so the exact starting `git commit` + `code.patch` is frozen before you edit code for parallel work; finalize later with `cns_lab.py verdict --run-id ... --verdict ... --metric ...`.
-- **Git Ratchet & Dead-Code Cleanup**: run on an experiment branch (or `git worktree` symlinking large `data/` dirs when running parallel GPU hypotheses). Because `.cns/` is gitignored, `git reset` or worktree removal never erases negative-result traces—advance on `good`, and clean dead switches from `src/` once a hypothesis is marked `killed`.
+- **Git Ratchet & Dead-Code Cleanup**: Isolate parallel edits and use distinct output paths. Before retiring a variant, check which tracks still depend on its code and artifacts.
 - **Prevent Script Pile-Up**: keep one-off probes in `scratch/`, bind them into immutable snapshots with `--attach scratch/foo.py`, promote genuinely reusable probes to `eval/`/`src/`, and sweep stale scratch files with `cns_lab.py gc`.
 - **Prevent silent drift**: lock canonical evals/splits with `cns_lab.py freeze`, keep raw logs on disk in `.cns/runs/<run_id>/`, and inspect selectively via `cns_lab.py query --run-id ... --tail-log 80`. If the exact same crash resists 2–3 fix attempts, flush state to `NOW.md`/`HARNESS_NOTES.md` and reset context cleanly.
 
@@ -35,18 +34,18 @@ Tag every recorded run (`--tier`) by the strength of evidence it provides, match
 ## 3. Pre-Accept Leakage Audit, Tri-State Verdicts & Causal Distillation
 
 **Before grading any winning run `good`** (especially an unexpectedly huge jump — *too-good-to-be-true tripwire*):
-1. Run `cns_lab.py compare <run_id> --against champion` (or `baseline`) and inspect metric deltas, runtime ratio, eval-hash match, and `code.patch`.
+1. Choose a comparable reference with `query --track NAME`, run `cns_lab.py compare <candidate> --against <matched_run_id>` and inspect metric deltas, runtime ratio, eval-hash match, and `code.patch`.
 2. Verify zero data leakage, target/test-stat bleed, or evaluation shortcuts (run a quick label-shuffle or leak sanity check if the jump looks suspicious), and confirm gains are not hidden compute/step inflation.
 
 After each substantive run or batch, grade the run (`cns_lab.py verdict --run-id <R-...> --verdict ...`) and update its hypothesis (`cns_lab.py hyp update --id <Hxx> --verdict ...`):
 
 - **`good`**: clear empirical win or confirmed premise supporting advancement to the next stage or Champion contention.
 - **`engineer`**: the underlying mechanism or intermediate probe shows genuine promise, but a specific, diagnosable implementation, optimization, or coupling issue holds back the aggregate score. Fix the root cause and **re-run under the same `hyp_id` (new `run_id`)** so bug/OOM fixes do not bloat the hypothesis tree; only spawn a child hypothesis (`--parent Hxx`) for a structural mechanism change.
-- **`bad`**: the core hypothesis is falsified, gains vanish under fair evaluation, or complexity outweighs value. Preserve the failure trace cleanly and revert/remove its dead code.
+- **`bad`**: the core hypothesis is falsified, gains vanish under fair evaluation, or complexity outweighs value. Preserve the failure trace and retire only code owned by this experiment.
 
 **Mandatory Causal Distillation Loop (After Every Experimental Batch)**:
 1. Record concrete takeaways via `cns_lab.py lesson --kind confirmed|ruled_out|anomaly|harness --evidence R-... --summary "<isolated change> -> <metric + probe + runtime delta> -> <transferable rule>"`.
-2. Manually rewrite `.cns/KNOWLEDGE.md` concisely (the CLI never overwrites `KNOWLEDGE.md` body, and `status` flags graded runs missing from `KNOWLEDGE.md`) using that comparative causal format so the next session immediately sees:
+2. Update only the relevant study in `.cns/KNOWLEDGE.md` (the CLI never overwrites `KNOWLEDGE.md` body, and `status` flags graded runs missing from `KNOWLEDGE.md`) using that comparative causal format so the next session immediately sees:
    - What mechanisms are confirmed (and any trade-offs across datasets/metrics);
    - Which directions are ruled out and *why* (hypothesis failure vs missing condition);
    - Any unexpected slice gains, probe anomalies, or clues worth exploiting next;
@@ -71,7 +70,7 @@ Ablation is **not** a passive appendix table—it is the mechanism that turns a 
    - If removing secondary losses or auxiliary modules keeps virtually all of the gain (or improves generalization), **reverse-refine the method**:
      - Create a clean `refinement` hypothesis (`--kind refinement`) removing the dead weight.
      - **Keep the previous Champion intact** until the simplified revision empirically proves itself on all affected evaluations (any structural change invalidates prior numbers—never mix pre- and post-change metrics).
-     - Promote the cleaner revision to `champion` (`cns_lab.py hyp update --id ... --status champion`), which automatically marks the older version `superseded`.
+     - For a confirmed project-wide win, promote the cleaner revision to `champion` (`cns_lab.py hyp update --id ... --status champion`), which automatically marks the older version `superseded`.
 
 ---
 

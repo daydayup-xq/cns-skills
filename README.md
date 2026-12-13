@@ -140,6 +140,10 @@ Before installing, ask your agent to list its installed skills and remove the re
 
 Adoption is read-only by default; `--apply` writes the truth map and `.rgignore`, and `--tidy` archives files only after explicit approval. You do not need to reorganize the repo before starting — migrate in place.
 
+### When the project branches
+
+If a new question has its own success criterion, the research agent asks whether to study it separately. Ordinary variations on the same question stay together. Approved tracks share the project and can rejoin through a combined experiment. See [research tracks](skills/cns-research-skill/README.md#research-tracks).
+
 ### Try saying to your agent
 
 - **Adopt an existing messy repo**: `"Use $cns-research-skill to scan this repo, quarantine stale scripts/results, align our thesis and phase focus, and initialize .cns/."`

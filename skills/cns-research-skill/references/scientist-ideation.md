@@ -18,12 +18,12 @@ Record every limitation as an observable phenomenon (`what breaks, where, and wh
 ## 2. Check the North Star & Full Lineage First
 
 Before proposing a new batch of hypotheses or pivoting after setbacks:
-1. Read `.cns/NOW.md` top block (**North Star Thesis**, **Current Phase Focus**, **Out-of-Scope Non-Goals**).
+1. Read the project thesis, phase and boundaries in `.cns/NOW.md` and the decision recorded for this track.
 2. Run:
    ```bash
    python3 <skill_dir>/scripts/cns_lab.py lineage
    ```
-   Inspect the **entire tree of past attempts** (wins, `engineer` partial signals, and `bad` postmortems) alongside `.cns/KNOWLEDGE.md`.
+   Read the relevant branches and their evidence in `.cns/KNOWLEDGE.md`. Check whether an earlier limitation still applies under the current assumptions.
 
 When revisiting any `ruled_out` direction, cite its `[run_id]` and state the exact falsified assumption or missing condition that has now changed.
 
@@ -46,19 +46,15 @@ Every proposed hypothesis must satisfy this exact positive recipe before writing
 
 ---
 
-## 4. Generating Breakthroughs: Orthogonal Seeding, Shootout & Anti-Stacking
+## 4. Select a decisive test
 
-When generating a candidate batch (`3–5` ideas) or seeding parallel GPU branches:
-- **Sequential Orthogonal Seeding (Zero Cosmetic Clones)**: generate candidates sequentially—each candidate must name the *distinct* underlying assumption it challenges relative to earlier candidates in the batch. Do not generate three variants differing only in loss weights, temperature, or attention placement.
-- **Wildcard Quota**: include at least **`1–2` Wildcard hypotheses** that question an untouched default premise of the current SOTA (e.g., training target, data representation, removing a universally assumed component). State *what scientific fact we learn even if the wildcard fails*.
-- **Pre-Compute Pairwise Shootout**: avoid inflated standalone scores (everything rated 8/10). Run a quick head-to-head comparison across the batch on *(mechanism leverage x falsifiability / compute cost)* to decide exact GPU launch order, naming explicitly why #1 beats each runner-up.
-- **Science Over Convenient Data**: if a genuinely stronger direction requires evaluating on or training with a dataset/regime not yet on the server, fetch and build it directly (pausing only if gated credentials, licenses, or disk quota block you)—always checking `cns_lab.py where dataset` and server data roots/caches first so nothing is duplicated.
+Use a clear decision to size the search. If one comparison can settle the question, run it. When the cause is unclear, contrast genuinely different explanations, including a challenge to the underlying premise. Pick the test whose possible outcomes best separate them. Revisit earlier decisions when the user changes the goal or a constraint turns out to be removable.
 
 ### Complexity Circuit Breaker (`OVER-PATCHED`)
 Enforce the complexity budget proactively before coding or calling `hyp add` (and immediately whenever `cns_lab.py` flags `OVER-PATCHED`):
 - **Stop adding patch `N+1`.**
 - Choose one of two structural moves:
-  1. **Subtraction Surgery (Minimal Core)**: strip the method down to its single strongest idea and test whether 80–100% of the gain survives without the auxiliary clutter.
+  1. **Subtraction Surgery (Minimal Core)**: strip the method down to its single strongest idea and measure how much of the gain survives.
   2. **Clean-Slate Pivot**: step back to the clean baseline (or an earlier healthy node), synthesize what the *combined failure traces* reveal about a deeper blind spot, and launch a structurally different hypothesis.
 
 ---
@@ -69,8 +65,8 @@ Drawing from the whole trajectory (`cns_lab.py lineage` + `.cns/KNOWLEDGE.md`), 
 
 | Mode (`--kind`) | When to use | Guardrail |
 |---|---|---|
-| **`stepwise`** | Validated premise A opens the door to building mechanism B, or an `engineer` run showed clear mechanism signal with a fixable bottleneck | Stop extending a branch after 2 consecutive executed runs with zero predicted diagnostic signal |
-| **`cross`** | Two distinct branches show complementary strengths on the Top Frontier (use `cns_lab.py restore <run_id>` to inspect an earlier pooled version and register `--parent H04,H09`) | Combine the **core principles**, not two bloated loss stacks; keep complexity tight |
+| **`stepwise`** | A premise holds or a probe reveals a fixable bottleneck | If a representative test misses the predicted effect, stop that branch unless new evidence changes the premise or identifies a specific flaw in the test |
+| **`cross`** | Two branches have complementary evidence (use `cns_lab.py restore <run_id>` to inspect an earlier pooled version and register `--parent H04,H09`) | Combine the **core principles**, not two bloated loss stacks; keep complexity tight |
 | **`wildcard`** | Existing lines plateau (`PLATEAU DETECTED`) or share a common failure pattern in `KNOWLEDGE.md` | Must challenge a root premise, not tweak a knob |
 | **`refinement`** | Ablation or probe reveals an unused component or a cleaner underlying mechanism | Must strictly simplify or outperform; validate cleanly before replacing Champion |
 

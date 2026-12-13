@@ -411,7 +411,7 @@ def _agents_anchor_body() -> str:
         "## CNS Research Ground-Truth Protocol\n"
         "- Invoke `cns_lab.py` via the installed `cns-research-skill` (`python3 <cns-research-skill>/scripts/cns_lab.py ...`).\n"
         "- Before searching for datasets, model scripts, baselines, or prior metrics, run `cns_lab.py status` (or `where <query>`) **and** read `.cns/NOW.md`, `.cns/KNOWLEDGE.md`, and `.cns/HARNESS_NOTES.md`.\n"
-        "- Keep every experiment and idea aligned with the **North Star Thesis**, **Current Phase Focus**, and registered **Env / Python** pinned at the top of `.cns/NOW.md`; do not drift into side quests without an explicit pivot.\n"
+        "- Respect the **North Star Thesis**, **Current Phase Focus** and registered **Env / Python**. Reuse existing tracks. For an independent new question, ask once whether to open a separate track or keep it in the current study. Honor prior decisions and keep the project phase unchanged unless explicitly redirected.\n"
         "- Treat `.cns/TRUTH_MAP.json` as an allowlist: run only registered active/baseline/champion methods and cite only verified runs in `.cns/ledger/runs.jsonl`. Place third-party baselines in `base_src/` and one-off probe scripts in `scratch/` (sweep via `cns_lab.py gc`).\n"
         "- Track runs via `cns_lab.py run` (wrapped) or `cns_lab.py start` (at launch time for tmux/async GPU jobs) -> `cns_lab.py compare` (leakage/cost check before grading `good`) -> `cns_lab.py verdict`, and distill causal deltas into `.cns/KNOWLEDGE.md`.\n"
         "- Log project/server quirks once via `cns_lab.py lesson --kind harness` into `.cns/HARNESS_NOTES.md`."
@@ -763,7 +763,7 @@ def _default_harness_notes_template(project_name: str) -> str:
 def _default_now_manual_section() -> str:
     return (
         "## Active Strategy & Next Queue (Agent-Rewritten — Preserved by CLI)\n"
-        "- **Current focus**: *(Summarize the single main question or stepwise chain A -> B being tested right now.)*\n"
+        "- **Current focus**: *(Main question and any agreed tracks, their next tests and how they reconnect.)*\n"
         "- **Running / in-flight**: *(List active tmux/background jobs, GPUs, or WandB links.)*\n"
         "- **Next autonomous actions**: *(Ordered queue so any fresh session or switched model can continue immediately.)*\n"
     )
@@ -999,9 +999,41 @@ def _detect_plateau(truth: dict[str, Any], runs: list[dict[str, Any]], window: i
     if best_rid and stale_streak >= window:
         return True, (
             f"Last {stale_streak} evaluated runs have not beaten verified best `{m_name}` ({best_rid}). "
-            "Stop incremental tweaks: cross-pollinate top frontier runs or launch a clean-slate wildcard."
+            "Check whether these runs test the same claim before changing direction."
         )
     return False, ""
+
+
+def _scope(run: dict[str, Any]) -> tuple[str, str, str, str]:
+    """Minimum comparison boundary. Old ledgers belong to the main project."""
+    return (run.get("track") or "main", run.get("data_id") or "", run.get("tier") or "", run.get("eval_hash") or "")
+
+
+def _progress(truth: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any]:
+    pools: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for run in runs:
+        pools.setdefault(_scope(run), []).append(run)
+    groups = []
+    for (track, data, tier, eval_hash), pool in pools.items():
+        frontier = _compute_key_frontier(truth, pool)
+        stalled, message = _detect_plateau(truth, pool)
+        if frontier or stalled:
+            groups.append(dict(track=track, data_id=data, tier=tier, eval_hash=eval_hash,
+                               frontier=frontier, plateau=dict(detected=stalled, message=message)))
+    # Keep the legacy summary only when it describes one unambiguous project comparison.
+    main = [g for g in groups if g["track"] == "main"]
+    summary = main[0] if len(main) == 1 else {}
+    return {"comparison_groups": groups, "frontier": summary.get("frontier", []),
+            "plateau": summary.get("plateau", {"detected": False, "message": ""})}
+
+
+def _progress_lines(progress: dict[str, Any]) -> Iterator[str]:
+    for g in progress["comparison_groups"]:
+        label = f"{g['track']} / {g['data_id'] or '-'} / {g['tier']} / {g['eval_hash'] or '-'}"
+        scores = ", ".join(f"{f['label']}={f['value']} ({f['run_id']}, {f['hyp_id']})" for f in g["frontier"])
+        yield f"- Top Frontier [{label}] {scores}"
+        if g["plateau"]["detected"]:
+            yield f"- PLATEAU DETECTED [{label}] {g['plateau']['message']}"
 
 
 def _pick_latest_verified_run_id(runs: list[dict[str, Any]], predicate: Any) -> str | None:
@@ -1184,9 +1216,9 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any]) -> str:
     if over_patched:
         ids = ", ".join(h["id"] for h in over_patched)
         lines.append(f"- **CIRCUIT BREAKER ALERT**: `OVER-PATCHED` triggered on `{ids}` — stop stacking tweaks; run subtraction or clean-slate pivot.")
-    stalled, stall_msg = _detect_plateau(truth, runs)
-    if stalled:
-        lines.append(f"- **PLATEAU DETECTED**: {stall_msg}")
+    tracks = sorted({h["track"] for h in hyps if h.get("track", "main") != "main"})
+    if tracks:
+        lines.append(f"- **Research tracks**: {', '.join(tracks)} (query --track NAME)")
     if fresh["pending_verdict_runs"]:
         lines.append(f"- **Pending Verdicts**: `{', '.join(fresh['pending_verdict_runs'][-6:])}` — grade via `cns_lab.py verdict`.")
     if fresh["undistilled_runs"]:
@@ -1196,10 +1228,7 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any]) -> str:
             f"- **Scratch Hygiene**: `{fresh['scratch_files_count']}` files in `scratch/` — promote reusable probes to `eval/`/`src/` or run `cns_lab.py gc`."
         )
 
-    frontier = _compute_key_frontier(truth, runs)
-    if frontier:
-        f_items = "; ".join(f"**{f['label']}**: `{f['run_id']}` ({f['hyp_id']}, `{f['tier']}`, `{f['value']}`)" for f in frontier)
-        lines.append(f"- **Top Frontier (max {MAX_FRONTIER_METRICS})**: {f_items}")
+    lines.extend(_progress_lines(_progress(truth, runs)))
 
     pinned_cnt = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
     max_snaps = int(truth.get("policy", {}).get("max_active_snapshots", DEFAULT_MAX_ACTIVE_SNAPSHOTS))
@@ -2226,6 +2255,11 @@ def cmd_freeze(args: argparse.Namespace) -> int:
 def cmd_status(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root)
     truth = _load_truth(root)
+    if not args.json:
+        print(_render_now_auto_section(root, truth))
+        print("\nRead '.cns/NOW.md', '.cns/KNOWLEDGE.md', and '.cns/HARNESS_NOTES.md' for live strategy, distilled lessons, and server quirks.")
+        return 0
+
     hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
     runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
     lessons = _read_jsonl(_ledger_path(root, LESSONS_LEDGER))
@@ -2235,8 +2269,6 @@ def cmd_status(args: argparse.Namespace) -> int:
     champion_hyp = next((h for h in reversed(hyps) if h.get("status") == "champion"), None)
     over_patched = [h["id"] for h in hyps if h.get("status") == "active" and h.get("over_patched")]
 
-    stalled, stall_msg = _detect_plateau(truth, runs)
-    frontier = _compute_key_frontier(truth, runs)
     pinned_cnt = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
     max_snaps = int(truth.get("policy", {}).get("max_active_snapshots", DEFAULT_MAX_ACTIVE_SNAPSHOTS))
 
@@ -2252,8 +2284,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         "hypotheses_count": len(hyps),
         "runs_count": len(runs),
         "active_snapshots": {"count": pinned_cnt, "max": max_snaps},
-        "frontier": frontier,
-        "plateau": {"detected": stalled, "message": stall_msg},
+        "tracks": sorted({h["track"] for h in hyps if h.get("track", "main") != "main"}),
+        **_progress(truth, runs),
         "lessons_count": fresh["lessons_count"],
         "scratch_files_count": fresh["scratch_files_count"],
         "running_jobs": fresh["running_jobs"],
@@ -2263,12 +2295,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "over_patched_alerts": over_patched,
         "recent_runs": runs[-5:],
     }
-    if args.json:
-        print(json.dumps(summary, indent=2, ensure_ascii=False))
-        return 0
-
-    print(_render_now_auto_section(root, truth))
-    print("\nRead '.cns/NOW.md', '.cns/KNOWLEDGE.md', and '.cns/HARNESS_NOTES.md' for live strategy, distilled lessons, and server quirks.")
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -2382,6 +2409,14 @@ def cmd_hyp(args: argparse.Namespace) -> int:
                 return 1
             parents_list = list(dict.fromkeys(p.strip() for p in (args.parent or "baseline").split(",") if p.strip())) or ["baseline"]
             primary_parent = parents_list[0]
+            # Track selection is local to the hypothesis, never a mutable workspace switch.
+            by_parent = {h["id"]: h.get("track", "main") for h in hyps}
+            inherited = {by_parent.get(p, "main") for p in parents_list}
+            track = inherited.pop() if len(inherited) == 1 else "main"
+            if args.track is not None:
+                track = args.track.strip()
+            if not re.fullmatch(r"[\w.-]+", track):
+                raise ValueError("Use a short track name with letters, numbers, underscores, dots or hyphens.")
             over_patched, op_reasons, inferred_total = _compute_over_patched_for_node(
                 hyps,
                 runs_by_hyp,
@@ -2399,6 +2434,7 @@ def cmd_hyp(args: argparse.Namespace) -> int:
                 "created_at": _utc_now(),
                 "updated_at": _utc_now(),
                 "title": args.title.strip(),
+                "track": track,
                 "phase": (args.phase or truth.get("project", {}).get("current_phase") or "").strip(),
                 "kind": args.kind,
                 "parent": primary_parent,
@@ -2425,7 +2461,7 @@ def cmd_hyp(args: argparse.Namespace) -> int:
                 print(json.dumps({"hypothesis": entry, "clarity_warnings": clarity_warnings}, indent=2, ensure_ascii=False))
             else:
                 p_label = ",".join(entry["parents"])
-                print(f"Added hypothesis {hid}: {entry['title']} (kind={entry['kind']}, parent={p_label})")
+                print(f"Added hypothesis {hid}: {entry['title']} (track={track}, kind={entry['kind']}, parent={p_label})")
                 for w in clarity_warnings:
                     print(f"  [CLARITY WARNING] {w}")
                 if over_patched:
@@ -2502,9 +2538,12 @@ def _finalize_run_record(
     _write_json(metrics_path, clean_metrics)
     env_fp = _env_fingerprint()
     env_fp["env_cmd"] = truth.get("project", {}).get("env_cmd") or DEFAULT_ENV_CMD
+    all_hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
+    track = next((h.get("track", "main") for h in all_hyps if h["id"] == hyp_id), "main")
 
     manifest = {
         "run_id": run_id,
+        "track": track,
         "recorded_at": _utc_now(),
         "hyp_id": hyp_id,
         "method_id": method_id,
@@ -2536,6 +2575,7 @@ def _finalize_run_record(
 
     ledger_row = {
         "run_id": run_id,
+        "track": track,
         "recorded_at": manifest["recorded_at"],
         "hyp_id": hyp_id,
         "method_id": method_id,
@@ -2565,7 +2605,6 @@ def _finalize_run_record(
     # Enforce bounded active snapshot pool (default 20), evicting worst-performing runs first (never self-evict brand-new run)
     if git_ref:
         all_runs = _read_jsonl(rlp)
-        all_hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
         evicted = _enforce_snapshot_pool_cap(root, git_root, truth, all_hyps, all_runs, protect_run_id=run_id)
         if evicted:
             _write_jsonl(rlp, all_runs)
@@ -3160,8 +3199,7 @@ def cmd_lineage(args: argparse.Namespace) -> int:
             continue
         runs_by_hyp.setdefault(r.get("hyp_id") or "unassigned", []).append(r)
 
-    frontier = _compute_key_frontier(truth, runs)
-    stalled, stall_msg = _detect_plateau(truth, runs)
+    progress = _progress(truth, runs)
     pinned_cnt = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
     max_snaps = int(truth.get("policy", {}).get("max_active_snapshots", DEFAULT_MAX_ACTIVE_SNAPSHOTS))
 
@@ -3170,8 +3208,7 @@ def cmd_lineage(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "project": truth.get("project", {}),
-                    "frontier": frontier,
-                    "plateau": {"detected": stalled, "message": stall_msg},
+                    **progress,
                     "active_snapshots": {"count": pinned_cnt, "max": max_snaps},
                     "hypotheses": hyps,
                     "runs_by_hyp": runs_by_hyp,
@@ -3190,12 +3227,8 @@ def cmd_lineage(args: argparse.Namespace) -> int:
         print(f"North Star Thesis: {proj.get('thesis') or proj.get('goal')}")
     if proj.get("current_phase"):
         print(f"Current Phase Focus: {proj.get('current_phase')}")
-    if frontier:
-        print(f"Top Frontier (max {MAX_FRONTIER_METRICS}):")
-        for f in frontier:
-            print(f"  * {f['label']}: {f['run_id']} ({f['hyp_id']}, tier={f['tier']}, value={f['value']})")
-    if stalled:
-        print(f"[PLATEAU DETECTED] {stall_msg}")
+    for line in _progress_lines(progress):
+        print(line)
     if pinned_cnt > 0:
         print(f"Active Code Snapshot Pool: {pinned_cnt}/{max_snaps} (restore any via 'cns_lab.py restore <run_id>')")
 
@@ -3219,6 +3252,8 @@ def cmd_lineage(args: argparse.Namespace) -> int:
         c = node.get("complexity", {})
         op = " [OVER-PATCHED!]" if node.get("over_patched") else ""
         ph = f" phase={node['phase']}" if node.get("phase") else ""
+        if node.get("track", "main") != "main":
+            ph += f" track={node['track']}"
         extra_parents = [p for p in (node.get("parents") or [])[1:] if p and p != node.get("parent")]
         merged_tag = f" merged_from={extra_parents}" if extra_parents else ""
         compact_dead = (not args.full) and node.get("status") == "killed" and not children.get(hid)
@@ -3307,6 +3342,8 @@ def cmd_query(args: argparse.Namespace) -> int:
         if r.get("status") == "archived" and not args.include_archived:
             continue
         if args.hyp and r.get("hyp_id") != args.hyp:
+            continue
+        if args.track and r.get("track", "main") != args.track:
             continue
         if args.method and r.get("method_id") != args.method:
             continue
@@ -3644,19 +3681,12 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
 
 
 def _pick_best_ref_run(candidates: list[dict[str, Any]], target: dict[str, Any]) -> dict[str, Any] | None:
-    if not candidates:
-        return None
-
-    def _score(idx_r: tuple[int, dict[str, Any]]) -> tuple[int, int, int, int]:
-        idx, r = idx_r
-        return (
-            1 if r.get("verdict") == "good" else 0,
-            1 if (target.get("data_id") and r.get("data_id") == target.get("data_id")) else 0,
-            1 if (target.get("tier") and r.get("tier") == target.get("tier")) else 0,
-            idx,
-        )
-
-    return max(enumerate(candidates), key=_score)[1]
+    scope = _scope(target)
+    for verdict in ("good", "engineer"):
+        for r in reversed(candidates):
+            if r.get("verdict") == verdict and not r.get("dirty_eval_override") and _scope(r) == scope:
+                return r
+    return None
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
@@ -3767,6 +3797,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         "reference": ref["run_id"],
         "live_log_parsed": live_log_parsed,
         "same_eval_hash": same_eval,
+        "same_scope": _scope(cand) == _scope(ref),
         "candidate_eval_hash": cand.get("eval_hash"),
         "reference_eval_hash": ref.get("eval_hash"),
         "duration_sec": {"ref": r_dur, "cand": c_dur, "ratio": dur_ratio},
@@ -3783,6 +3814,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
         return 0
 
     print(f"=== Compare {cand['run_id']} ({cand.get('hyp_id') or cand.get('method_id')}) vs {ref['run_id']} ({ref.get('hyp_id') or ref.get('method_id')}) ===")
+    if not payload["same_scope"]:
+        print(f"[DIFFERENT SCOPES] track/data/tier/eval: {_scope(cand)} vs {_scope(ref)}. Check comparability before interpreting deltas.")
     print(
         f"Eval hash: cand={cand.get('eval_hash')} vs ref={ref.get('eval_hash')} "
         + ("[MATCH]" if same_eval else "[MISMATCH — DO NOT COMPARE DIRECTLY]")
@@ -4190,6 +4223,7 @@ def build_parser() -> argparse.ArgumentParser:
     ha.add_argument("--id", default="", help="Optional ID (auto-assigned H01, H02... if omitted).")
     ha.add_argument("--title", required=True, help="Plain functional slug (avoid marketing acronyms before validation).")
     ha.add_argument("--phase", default="", help="Optional phase tag (defaults to project current_phase).")
+    ha.add_argument("--track", help="Agreed subquestion. Defaults to the parents' common track, otherwise main.")
     ha.add_argument("--kind", choices=("stepwise", "cross", "wildcard", "refinement"), default="stepwise")
     ha.add_argument("--parent", default="baseline", help="Parent hypothesis ID or comma-separated IDs for cross-pollination (e.g. 'H04,H09').")
     ha.add_argument("--limitation", required=True, help="Concrete observed limitation targeted.")
@@ -4335,6 +4369,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--run-id", default="")
     sp.add_argument("--show-patch", action="store_true")
     sp.add_argument("--tail-log", type=int, default=0)
+    sp.add_argument("--track", help="Filter listed runs by research track (legacy runs belong to main).")
     sp.add_argument("--hyp", default="")
     sp.add_argument("--method", default="")
     sp.add_argument("--data", default="")

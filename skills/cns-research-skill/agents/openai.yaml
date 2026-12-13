@@ -1,8 +1,8 @@
 interface:
   display_name: "CNS Research Lab"
-  short_description: "Long-horizon AI research harness with truth indexing, crazy-scientist ideation, and verifiable provenance"
+  short_description: "Plan research tracks, test hypotheses, and trace results to evidence"
   brand_color: "#2A8C6E"
-  default_prompt: "Use $cns-research-skill to organize ground truth, align our research thesis and phase focus, evolve clean hypotheses, and run verifiable experiments."
+  default_prompt: "Use $cns-research-skill to check existing work, ask before splitting an independent question into a new track, and test each claim with verifiable evidence."
 
 policy:
   allow_implicit_invocation: true

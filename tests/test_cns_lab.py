@@ -30,6 +30,71 @@ def _run_cli(root: Path, *argv: str) -> tuple[int, str, str]:
 
 
 class TestCnsLab(unittest.TestCase):
+    def test_approved_tracks_inherit_without_switching_the_project(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+
+            def call(*args: str) -> str:
+                rc, out, err = _run_cli(ws, *args)
+                self.assertEqual(rc, 0, err)
+                return out
+
+            call("init", "--phase", "Shared decision", "--primary-metric", "acc:higher")
+            self.assertIn("ask once", (ws / "AGENTS.md").read_text(encoding="utf-8"))
+            now = ws / ".cns" / "NOW.md"
+            with now.open("a", encoding="utf-8") as f:
+                f.write("\nKeep the error check in the original study.\n")
+            original = (ws / ".cns" / "TRUTH_MAP.json").read_bytes()
+
+            def add(title: str, *args: str) -> dict:
+                return json.loads(call("hyp", "add", "--title", title, "--limitation", "l",
+                                       "--plain", "A test.", "--prediction", "p", "--falsify", "f",
+                                       *args, "--json"))["hypothesis"]
+
+            a = add("quality", "--track", "quality")
+            child = add("retest", "--parent", a["id"])
+            self.assertEqual(child["track"], "quality")
+            b = add("cost", "--track", "cost")
+            parents = [child["id"], b["id"]]
+            joint = add("joint", "--kind", "cross", "--parent", ",".join(parents))
+            self.assertEqual(joint["parents"], parents)
+            self.assertEqual(joint["track"], "main")
+            self.assertEqual(add("other")["track"], "main")
+            for h in (a, child, b, joint):
+                call("record", "--hyp", h["id"], "--metric", "acc=0.6", "--verdict", "good")
+            rows = json.loads(call("query", "--track", "quality", "--json"))
+            self.assertEqual([r["hyp_id"] for r in rows], [a["id"], child["id"]])
+            self.assertEqual(json.loads(call("query", "--run-id", rows[0]["run_id"]))["manifest"]["track"], "quality")
+            other = json.loads(call("query", "--track", "cost", "--json"))[0]
+            comparison = call("compare", other["run_id"], "--against", rows[0]["run_id"], "--json")
+            self.assertFalse(json.loads(comparison)["same_scope"])
+            self.assertEqual(json.loads(call("status", "--json"))["tracks"], ["cost", "quality"])
+            self.assertEqual((ws / ".cns" / "TRUTH_MAP.json").read_bytes(), original)
+            self.assertIn("Keep the error check", now.read_text(encoding="utf-8"))
+            self.assertIn("quality", call("status"))
+            self.assertIn("track=cost", call("lineage"))
+            call("verify")
+
+    def test_a_proxy_or_another_track_cannot_create_a_plateau(self) -> None:
+        truth = {"project": {"primary_metric": "acc:higher"}}
+
+        def row(i: int, **changes: str) -> dict:
+            r = dict(run_id=str(i), tier="L1", data_id="set", eval_hash="v1", verdict="good",
+                     status="active", metrics={"acc": 1 / i})
+            return {**r, **changes}
+
+        # Legacy rows have no track field. Interleaving work must not count as failed attempts.
+        runs = [row(1), row(2, track="cost"), row(3, tier="L0"), row(4, data_id="new"), row(5, eval_hash="v2")]
+        report = cns_lab._progress(truth, runs)
+        self.assertEqual(len(report["comparison_groups"]), 5)
+        self.assertFalse(any(g["plateau"]["detected"] for g in report["comparison_groups"]))
+        self.assertIsNone(cns_lab._pick_best_ref_run(runs[1:], runs[0]))
+        self.assertEqual(cns_lab._pick_best_ref_run(runs, row(9, track="main")), runs[0])
+        runs.extend(row(i, track="cost") for i in (6, 7, 8))
+        groups = cns_lab._progress(truth, runs)["comparison_groups"]
+        self.assertEqual([g["track"] for g in groups if g["plateau"]["detected"]], ["cost"])
+        self.assertEqual(next(g for g in groups if g["track"] == "cost")["frontier"][0]["run_id"], "2")
+
     def test_init_phase_anchors_backslashes_and_clean_uninstall(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp) / "proj"
