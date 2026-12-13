@@ -23,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
@@ -52,6 +53,7 @@ AUTO_NOW_END = "<!-- cns:auto:end -->"
 DEFAULT_MAX_CUSTOM_LOSSES = 3
 DEFAULT_MAX_ACTIVE_SNAPSHOTS = 20
 MAX_FRONTIER_METRICS = 3
+UNGRADED = (None, "", "pending")
 CNS_GIT_REF_PREFIX = "refs/cns/runs/"
 DEFAULT_ENV_CMD = "uv run python"
 SCRATCH_WARN_THRESHOLD = 5
@@ -413,7 +415,8 @@ def _agents_anchor_body() -> str:
         "- Before searching for datasets, model scripts, baselines, or prior metrics, run `cns_lab.py status` (or `where <query>`) **and** read `.cns/NOW.md`, `.cns/KNOWLEDGE.md`, and `.cns/HARNESS_NOTES.md`.\n"
         "- Respect the **North Star Thesis**, **Current Phase Focus** and registered **Env / Python**. Reuse existing tracks. For an independent new question, ask once whether to open a separate track or keep it in the current study. Honor prior decisions and keep the project phase unchanged unless explicitly redirected.\n"
         "- Treat `.cns/TRUTH_MAP.json` as an allowlist: run only registered active/baseline/champion methods and cite only verified runs in `.cns/ledger/runs.jsonl`. Place third-party baselines in `base_src/` and one-off probe scripts in `scratch/` (sweep via `cns_lab.py gc`).\n"
-        "- Track runs via `cns_lab.py run` (wrapped) or `cns_lab.py start` (at launch time for tmux/async GPU jobs) -> `cns_lab.py compare` (leakage/cost check before grading `good`) -> `cns_lab.py verdict`, and distill causal deltas into `.cns/KNOWLEDGE.md`.\n"
+        "- Follow `status --track NAME` and `where TEXT` to the evidence. Record launches with `run` or `start`, inspect `compare` before grading `good`, then `verdict`. Check jobs and artifacts before acting. Respect ownership and pauses.\n"
+        "- When a decision changes, replace its `track NAME --note` and distill scoped findings with run IDs in `.cns/KNOWLEDGE.md`. Keep history in the linked study.\n"
         "- Log project/server quirks once via `cns_lab.py lesson --kind harness` into `.cns/HARNESS_NOTES.md`."
     )
 
@@ -498,6 +501,17 @@ def _git_info(root: Path) -> tuple[dict[str, Any], str]:
         )
     except (OSError, subprocess.SubprocessError):
         return {"available": False, "commit": None, "branch": None, "dirty": False, "untracked_files": []}, ""
+
+
+def _process_start(pid: int | None) -> str:
+    """Linux start ticks distinguish recycled PIDs on the same host."""
+    if pid and sys.platform.startswith("linux"):
+        try:
+            fields = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b") ", 1)[1].split()
+            return "zombie" if fields[0] == b"Z" else str(int(fields[19]))
+        except (OSError, IndexError, ValueError):
+            pass
+    return ""
 
 
 def _pid_alive(pid: int) -> bool:
@@ -716,17 +730,13 @@ def _escape_md_cell(val: Any) -> str:
 def _default_knowledge_template(project_name: str, thesis: str, current_phase: str) -> str:
     return (
         f"# Research Knowledge Graph — {project_name}\n\n"
-        f"> Distilled living memory across all sessions and agents. Rewrite concisely after each experimental batch; keep every claim anchored to a `[run_id]`.\n"
+        "> Revise the relevant conclusion when evidence changes. Keep chronology in the study.\n"
         f"> North Star Thesis: {thesis or 'TBD'}\n"
         f"> Current Phase Focus: {current_phase or 'TBD'}\n\n"
-        "## 1. Confirmed Signals & Trade-offs\n"
-        "- *(None yet — record mechanisms empirically confirmed to work, the regime where they hold, and any trade-offs, anchored to `[R-...]`.)*\n\n"
-        "## 2. Ruled-Out Directions & Root Causes\n"
-        "- *(None yet — distinguish falsified core hypotheses from incomplete engineering conditions so future sessions never repeat dead ends.)*\n\n"
-        "## 3. Anomalies & Unexpected Clues\n"
-        "- *(None yet — surface surprising slice gains, probe behaviors, or failure patterns that could trigger a clean-slate breakthrough.)*\n\n"
-        "## 4. Lineage Frontier & Open Questions\n"
-        "- *(None yet — summarize active branches, complementary combination candidates, and deep assumptions still unchallenged.)*\n"
+        "## Shared findings\n"
+        "Keep conclusions that transfer across studies here, with scope and run IDs.\n\n"
+        "## By research question\n"
+        "Group findings by track. Keep trade-offs, ruled-out explanations, anomalies and the next discriminating test.\n"
     )
 
 
@@ -756,17 +766,12 @@ def _sync_knowledge_header(root: Path, thesis: str, current_phase: str) -> None:
 def _default_harness_notes_template(project_name: str) -> str:
     return (
         f"# Project Harness Notes — {project_name}\n\n"
-        "> One-line operational quirks specific to this codebase, server, or dataset (append only real traps hit once so future sessions avoid them).\n\n"
+        "> Record recurring environment, data or tooling traps and their fixes. Job details live in the run ledger.\n\n"
     )
 
 
 def _default_now_manual_section() -> str:
-    return (
-        "## Active Strategy & Next Queue (Agent-Rewritten — Preserved by CLI)\n"
-        "- **Current focus**: *(Main question and any agreed tracks, their next tests and how they reconnect.)*\n"
-        "- **Running / in-flight**: *(List active tmux/background jobs, GPUs, or WandB links.)*\n"
-        "- **Next autonomous actions**: *(Ordered queue so any fresh session or switched model can continue immediately.)*\n"
-    )
+    return "## Handoff\nKeep only shared decisions or external work missing from the ledger here.\n\n"
 
 
 def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -777,9 +782,11 @@ def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         pid = r.get("pid")
         host = r.get("host") or ""
-        state = "RUNNING (no pid)"
+        state = "UNKNOWN (no pid)"
         if isinstance(pid, int) and pid > 0 and (not host or host == local_host):
-            state = "RUNNING" if _pid_alive(pid) else "EXITED (needs verdict & metrics)"
+            stamp = _process_start(pid)
+            reused = stamp and r.get("process_start") and stamp != r["process_start"]
+            state = "RUNNING" if _pid_alive(pid) and stamp != "zombie" and not reused else "EXITED (needs verdict & metrics)"
         elif host and host != local_host:
             state = f"REMOTE({host})"
         jobs.append(
@@ -787,6 +794,7 @@ def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "run_id": r["run_id"],
                 "hyp_id": r.get("hyp_id") or "-",
                 "method_id": r.get("method_id") or "-",
+                "track": r.get("track") or "main",
                 "gpus": r.get("gpus") or "-",
                 "pid": pid,
                 "log_path": r.get("log_path") or "-",
@@ -798,21 +806,14 @@ def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _knowledge_staleness_summary(root: Path, runs: list[dict[str, Any]], lessons: list[dict[str, Any]]) -> dict[str, Any]:
     active_runs = [r for r in runs if r.get("status") not in {"archived", "running"}]
-    pending_runs = [r["run_id"] for r in active_runs if r.get("verdict") in {None, "", "pending"}]
-    lesson_cited = {ev for l in lessons for ev in (l.get("evidence") or [])}
+    pending_runs = [r["run_id"] for r in active_runs if r.get("verdict") in UNGRADED]
+    cited = {ev for lesson in lessons for ev in lesson.get("evidence", [])}
     kn = _cns_dir(root) / KNOWLEDGE_FILE
-    undistilled_runs: list[str] = []
     if kn.is_file():
-        kn_txt = kn.read_text(encoding="utf-8")
-        # Only track recent 25 graded runs (skip L0 engineer retries & runs already cited in lessons/KNOWLEDGE)
-        for r in active_runs[-25:]:
-            v = r.get("verdict")
-            if v not in {"good", "engineer", "bad"}:
-                continue
-            if v == "engineer" and r.get("tier") == "L0":
-                continue
-            if r["run_id"] not in kn_txt and r["run_id"] not in lesson_cited:
-                undistilled_runs.append(r["run_id"])
+        cited.update(re.findall(r"R-\d{8}-\d+", kn.read_text(encoding="utf-8")))
+    undistilled_runs = [r["run_id"] for r in active_runs if r["run_id"] not in cited and (
+        r.get("verdict") in {"good", "bad"} or (r.get("verdict") == "engineer" and r.get("tier") != "L0")
+    )]
     return {
         "pending_verdict_runs": pending_runs,
         "undistilled_runs": undistilled_runs,
@@ -1004,6 +1005,68 @@ def _detect_plateau(truth: dict[str, Any], runs: list[dict[str, Any]], window: i
     return False, ""
 
 
+def _track_name(name: str) -> str:
+    if not re.fullmatch(r"[\w.-]+", name.strip()):
+        raise ValueError("Use a short track name with letters, numbers, underscores, dots or hyphens.")
+    return name.strip()
+
+
+def _track_index(truth: dict[str, Any]) -> dict[str, str]:
+    return {item: name for name, info in truth.get("tracks", {}).items() for item in info.get("include", [])}
+
+
+def _history(root: Path, truth: dict[str, Any]) -> tuple[list[dict], list[dict], list[dict]]:
+    """A read-only projection. Indexing an existing study never edits its launch records."""
+    hyps, runs, lessons = (_read_jsonl(_ledger_path(root, file))
+                           for file in (HYPOTHESES_LEDGER, RUNS_LEDGER, LESSONS_LEDGER))
+    index = _track_index(truth)
+    for h in hyps:
+        h["track"] = index.get(h["id"], h.get("track") or "main")
+        index[h["id"]] = h["track"]
+    for r in runs:
+        key = r.get("hyp_id") or r["run_id"]
+        r["track"] = index.get(key, r.get("track") or "main")
+        index[r["run_id"]] = r["track"]
+    for lesson in lessons:
+        sources = {index[e] for e in lesson.get("evidence", []) if e in index}
+        lesson["track"] = index.get(lesson.get("hyp_id"), next(iter(sources)) if len(sources) == 1 else "main")
+    return hyps, runs, lessons
+
+
+def cmd_track(args: argparse.Namespace) -> int:
+    """Maintain a short decision note and optional pointers for an agreed study."""
+    root = _resolve_root(args.root)
+    name = _track_name(args.name)
+    with _workspace_lock(root):
+        truth = _load_truth(root)
+        info = truth.setdefault("tracks", {}).setdefault(name, {})
+        if args.note is not None:
+            info["note"] = " ".join(args.note.split())
+        if args.study is not None:
+            study = _resolve_project_path(root, args.study)
+            if args.study and (not study.is_file() or not _is_relative_to(study, root)):
+                raise ValueError("Link an existing study file inside this project.")
+            info["study"] = _rel_or_abs(study, root) if args.study else ""
+        if args.include:
+            hyps, runs, _ = _history(root, truth)
+            available = {h["id"]: h["track"] for h in hyps}
+            available.update({r["run_id"]: r["track"] for r in runs if not r.get("hyp_id")})
+            for item in dict.fromkeys(s.strip() for s in args.include.split(",")):
+                if item not in available:
+                    raise ValueError(f"Unknown or linked ID '{item}'. Include its hypothesis or a standalone run.")
+                if available[item] not in {"main", name}:
+                    raise ValueError(f"{item} already belongs to {available[item]}.")
+                if available[item] != name:
+                    info.setdefault("include", []).append(item)
+        if args.note is None and args.study is None and not args.include:
+            raise ValueError("Supply --note, --study or --include. To read, use status --track NAME.")
+        info["updated_at"] = _utc_now()
+        _save_truth(root, truth)
+        _sync_now_md(root, truth)
+    print(f"Updated {name}. See status --track {name}.")
+    return 0
+
+
 def _scope(run: dict[str, Any]) -> tuple[str, str, str, str]:
     """Minimum comparison boundary. Old ledgers belong to the main project."""
     return (run.get("track") or "main", run.get("data_id") or "", run.get("tier") or "", run.get("eval_hash") or "")
@@ -1067,7 +1130,7 @@ def _enforce_snapshot_pool_cap(
 
     # Protect Champion, ALL Baselines, running jobs, ungraded pending runs, newly recorded run, and Top Frontier leaders
     protected_ids: set[str] = {
-        r["run_id"] for r in runs if r.get("status") == "running" or (r.get("status") == "active" and r.get("verdict") == "pending")
+        r["run_id"] for r in runs if r.get("status") == "running" or (r.get("status") == "active" and r.get("verdict") in UNGRADED)
     }
     if protect_run_id:
         protected_ids.add(protect_run_id)
@@ -1147,28 +1210,82 @@ def _git_short_status(root: Path) -> str:
         return "no-git"
 
 
-def _render_now_auto_section(root: Path, truth: dict[str, Any]) -> str:
-    project = truth.get("project", {})
-    wandb_cfg = truth.get("wandb", {})
-    hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
-    runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
-    lessons = _read_jsonl(_ledger_path(root, LESSONS_LEDGER))
-    frozen_ok, frozen_issues = _check_frozen_hashes(root, truth)
+def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any]:
+    hyps, runs, lessons = _history(root, truth)
+    tracks = truth.get("tracks", {})
+    names = {"main", *tracks, *(h["track"] for h in hyps), *(r["track"] for r in runs)}
+    champ = next((h["id"] for h in reversed(hyps) if h.get("status") == "champion"), None)
+    pinned = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
     fresh = _knowledge_staleness_summary(root, runs, lessons)
+    if focus:
+        if focus not in names:
+            raise ValueError(f"Unknown track '{focus}'. Available: {', '.join(sorted(names))}")
+        names = {focus}
+        hyps, runs, lessons = ([item for item in rows if item["track"] == focus] for rows in (hyps, runs, lessons))
 
+        selected = {r["run_id"] for r in runs}
+        for key in ("pending_verdict_runs", "undistilled_runs"):
+            fresh[key] = [rid for rid in fresh[key] if rid in selected]
+        fresh["running_jobs"] = [j for j in fresh["running_jobs"] if j["track"] == focus]
+        fresh["lessons_count"] = len(lessons)
+    summaries = {}
+    for name in sorted(names, key=lambda n: (n != "main", n)):
+        info = tracks.get(name, {})
+        summaries[name] = {k: info[k] for k in ("note", "study", "updated_at") if info.get(k)}
+        summaries[name].update(runs=0, running=[], exited=[], unknown=[], pending=[], uncited=[])
+    for h in hyps:
+        summaries[h["track"]]["latest_hyp"] = f"{h['id']} {h['title']}"
+    for lesson in lessons:
+        if lesson["kind"] != "harness":
+            summaries[lesson["track"]]["latest_lesson"] = lesson
+    for job in fresh["running_jobs"]:
+        state = job["state"]
+        bucket = "running" if state == "RUNNING" else "exited" if state.startswith("EXITED") else "unknown"
+        summaries[job["track"]][bucket].append(job["run_id"])
+    pending, uncited = set(fresh["pending_verdict_runs"]), set(fresh["undistilled_runs"])
+    latest = {}
+    for r in runs:
+        info = summaries[r["track"]]
+        info["runs"] += 1
+        if r["run_id"] in pending:
+            info["pending"].append(r["run_id"])
+        if r["run_id"] in uncited:
+            info["uncited"].append(r["run_id"])
+        at = r.get("updated_at") or r.get("recorded_at", "")
+        if r.get("status") == "active" and r["run_id"] not in pending and at >= latest.get(r["track"], ""):
+            latest[r["track"]] = at
+            info["latest_graded"] = f"{r['run_id']} ({r.get('hyp_id') or r.get('method_id') or '-'}, {r['verdict']})"
+
+    frozen_ok, issues = _check_frozen_hashes(root, truth)
+    return {
+        "project": truth.get("project", {}),
+        "wandb": truth.get("wandb", {}),
+        "eval_hash": _combined_eval_hash(truth),
+        "frozen_ok": frozen_ok, "frozen_issues": issues,
+        "datasets_count": len(truth.get("datasets", {})),
+        "methods_count": len(truth.get("methods", {})),
+        "quarantine_count": len(truth.get("quarantine", [])),
+        "hypotheses_count": len(hyps), "runs_count": len(runs),
+        "active_snapshots": {"count": pinned, "max": truth.get("policy", {}).get("max_active_snapshots", DEFAULT_MAX_ACTIVE_SNAPSHOTS)},
+        "tracks": sorted(names - {"main"}), "track_summary": summaries,
+        **_progress(truth, runs), **fresh,
+        "champion_hyp": champ,
+        "over_patched_alerts": [h["id"] for h in hyps if h.get("status") == "active" and h.get("over_patched")],
+        "recent_runs": runs[-5:],
+    }
+
+
+def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "") -> str:
+    data = _status(root, truth, focus)
+    project = data["project"]
+    wandb_cfg = data["wandb"]
     primary_metric = project.get("primary_metric", "")
-    primary_name = primary_metric.split(":", 1)[0] if primary_metric else ""
-
-    champion_hyp = next((h for h in reversed(hyps) if h.get("status") == "champion"), None)
-    champion_method = next(
-        (m for m in truth.get("methods", {}).values() if m.get("status") == "champion"),
-        None,
-    )
-    baseline_method = next(
-        (m for m in truth.get("methods", {}).values() if m.get("status") == "baseline"),
-        None,
-    )
-
+    methods = list(truth.get("methods", {}).values())
+    baseline = next((m["id"] for m in methods if m.get("status") == "baseline"), "-")
+    champion = data["champion_hyp"] or next((m["id"] for m in methods if m.get("status") == "champion"), "-")
+    frozen = "OK" if truth.get("frozen_hashes") else "not configured"
+    if not data["frozen_ok"]:
+        frozen = f"BROKEN ({len(data['frozen_issues'])} issues)"
     thesis = project.get("thesis") or project.get("goal") or "TBD"
     phase = project.get("current_phase") or ""
     phase_exit = project.get("phase_exit") or ""
@@ -1200,95 +1317,52 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any]) -> str:
         wb_extra = ""
 
     env_cmd = project.get("env_cmd") or DEFAULT_ENV_CMD
-    git_stat = _git_short_status(root)
-    lines.extend(
-        [
-            f"- **Primary Metric**: `{primary_metric or 'unset'}` | **Eval Hash**: `{_combined_eval_hash(truth)}` | **Frozen Integrity**: {'OK' if frozen_ok else f'BROKEN ({len(frozen_issues)} issue(s))'} | **Git**: `{git_stat}`",
-            f"- **Env / Python**: `{env_cmd}` | **WandB**: `{wb_label}`{wb_extra}",
-            f"- **Baseline**: `{baseline_method['id']}` (`{baseline_method.get('cmd', '')}`)" if baseline_method else "- **Baseline**: *not registered*",
-            f"- **Champion**: `{champion_hyp['id']} — {champion_hyp['title']}`"
-            if champion_hyp
-            else (f"- **Champion**: `{champion_method['id']}`" if champion_method else "- **Champion**: *none yet*"),
-        ]
-    )
+    pool = data["active_snapshots"]
+    lines.extend([
+        f"- **Metric**: `{primary_metric or 'unset'}` · eval `{data['eval_hash']}` · frozen {frozen} · baseline `{baseline}` · champion `{champion}`",
+        f"- **Env / Python**: `{env_cmd}` · WandB `{wb_label}`{wb_extra} · Git {_git_short_status(root)} · snapshots {pool['count']}/{pool['max']}",
+        "", "## Research tracks",
+    ])
+    jobs = {j["run_id"]: j for j in data["running_jobs"]}
+    for name, info in data["track_summary"].items():
+        study = f" · `{info['study']}`" if info.get("study") else ""
+        lines.append(f"\n### {name} · runs {info['runs']}{study}")
+        if info.get("note"):
+            lines.append(f"- {info['note']} ({info['updated_at'][:10]})")
+        if info.get("latest_hyp"):
+            lines.append(f"- Latest hypothesis · {info['latest_hyp']}")
+        if info.get("latest_graded"):
+            lines.append(f"- Latest graded run · {info['latest_graded']}")
+        if focus and info.get("latest_lesson"):
+            item = info["latest_lesson"]
+            lines.append(f"- {item['kind']} · {item['summary']} [{', '.join(item['evidence'])}]")
+        for key, label in [("running", "Running"), ("unknown", "Check host or PID"),
+                           ("exited", "Exited, reconcile"), ("pending", "Awaiting verdict"),
+                           ("uncited", "Review for knowledge")]:
+            ids = info[key]
+            if not ids:
+                continue
+            sample = ids if focus else ids[-2:]
+            lines.append(f"- {label} ({len(ids)}) · " + ("… " if len(ids) > len(sample) else "") + ", ".join(sample))
+            if focus:
+                for rid in sample:
+                    if rid in jobs:
+                        j = jobs[rid]
+                        lines.append(f"  - {rid} · {j['state']} · {j['method_id']} · GPU {j['gpus']} · PID {j['pid']} · `{j['log_path']}`")
 
-    over_patched = [h for h in hyps if h.get("status") == "active" and h.get("over_patched")]
-    if over_patched:
-        ids = ", ".join(h["id"] for h in over_patched)
-        lines.append(f"- **CIRCUIT BREAKER ALERT**: `OVER-PATCHED` triggered on `{ids}` — stop stacking tweaks; run subtraction or clean-slate pivot.")
-    tracks = sorted({h["track"] for h in hyps if h.get("track", "main") != "main"})
-    if tracks:
-        lines.append(f"- **Research tracks**: {', '.join(tracks)} (query --track NAME)")
-    if fresh["pending_verdict_runs"]:
-        lines.append(f"- **Pending Verdicts**: `{', '.join(fresh['pending_verdict_runs'][-6:])}` — grade via `cns_lab.py verdict`.")
-    if fresh["undistilled_runs"]:
-        lines.append(f"- **Knowledge Refresh Needed**: `{', '.join(fresh['undistilled_runs'][-6:])}` not yet distilled into `.cns/KNOWLEDGE.md`.")
-    if fresh["scratch_files_count"] > SCRATCH_WARN_THRESHOLD:
-        lines.append(
-            f"- **Scratch Hygiene**: `{fresh['scratch_files_count']}` files in `scratch/` — promote reusable probes to `eval/`/`src/` or run `cns_lab.py gc`."
-        )
-
-    lines.extend(_progress_lines(_progress(truth, runs)))
-
-    pinned_cnt = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
-    max_snaps = int(truth.get("policy", {}).get("max_active_snapshots", DEFAULT_MAX_ACTIVE_SNAPSHOTS))
-    if pinned_cnt > 0:
-        lines.append(f"- **Active Code Snapshots**: `{pinned_cnt}/{max_snaps}` (auto-evicts worst runs; restore any via `cns_lab.py restore <run_id>`)")
-
-    if fresh["running_jobs"]:
-        lines.extend(["", "## In-Flight / Async Jobs"])
-        for job in fresh["running_jobs"]:
-            pid_s = f" pid={job['pid']}" if job.get("pid") else ""
-            lines.append(
-                f"- `{job['run_id']}` [{job['state']}] hyp=`{job['hyp_id']}` method=`{job['method_id']}` gpu=`{job['gpus']}`{pid_s} log=`{job['log_path']}`"
-            )
-
-    lines.extend(["", "## Canonical Truth Quick-Index"])
-    datasets = truth.get("datasets", {})
-    if datasets:
-        ds_summary = ", ".join(f"`{k}` -> `{v['path']}`" for k, v in sorted(datasets.items()))
-        lines.append(f"- **Datasets ({len(datasets)})**: {ds_summary}")
+    if data["over_patched_alerts"]:
+        lines.append(f"- OVER-PATCHED · {', '.join(data['over_patched_alerts'])}. Isolate the mechanism before adding complexity.")
+    if data["scratch_files_count"] > SCRATCH_WARN_THRESHOLD:
+        lines.append(f"- Scratch Hygiene · {data['scratch_files_count']} probes. Check for reusable scripts before gc.")
+    if focus:
+        lines.extend(_progress_lines(data))
     else:
-        lines.append("- **Datasets**: *none registered yet*")
-
-    active_methods = {
-        k: v for k, v in sorted(truth.get("methods", {}).items()) if v.get("status") not in {"killed", "superseded"}
-    }
-    if active_methods:
-        m_summary = ", ".join(f"`{k}` [{v.get('status', 'active')}]" for k, v in active_methods.items())
-        lines.append(f"- **Active Methods ({len(active_methods)})**: {m_summary}")
-    else:
-        lines.append("- **Active Methods**: *none registered yet*")
-
-    quarantine_count = len(truth.get("quarantine", []))
-    lines.append(
-        f"- **Quarantined Paths**: `{quarantine_count}` (shielded from `rg` via `.rgignore`) | **Logged Lessons**: `{fresh['lessons_count']}`"
-    )
-
-    lines.extend(["", "## Recent Verified Runs (Newest First, max 8)"])
-    active_runs = [r for r in runs if r.get("status") not in {"archived", "running"}]
-    if active_runs:
-        lines.append("| Run ID | Tier | Hyp | Method | Data | Key Metrics | Time | Verdict | WandB |")
-        lines.append("|---|---|---|---|---|---|---|---|---|")
-        for r in reversed(active_runs[-8:]):
-            metrics = r.get("metrics") or {}
-            if primary_name and primary_name in metrics:
-                metric_items = [f"**{primary_name}={metrics[primary_name]}**"] + [
-                    f"{k}={v}" for k, v in metrics.items() if k != primary_name
-                ]
-            else:
-                metric_items = [f"{k}={v}" for k, v in metrics.items()]
-            m_str = _escape_md_cell(", ".join(metric_items[:4]) if metric_items else "-")
-            t_str = _fmt_duration(r.get("duration_sec"))
-            wb = f"[link]({_escape_md_cell(r['wandb_url'])})" if r.get("wandb_url") else "-"
-            lines.append(
-                f"| `{_escape_md_cell(r['run_id'])}` | `{_escape_md_cell(r.get('tier', '-'))}` | `{_escape_md_cell(r.get('hyp_id') or '-')}` | `{_escape_md_cell(r.get('method_id') or '-')}` "
-                f"| `{_escape_md_cell(r.get('data_id') or '-')}` | {m_str} | `{t_str}` | `{_escape_md_cell(r.get('verdict', 'pending'))}` | {wb} |"
-            )
-    else:
-        lines.append("*(No runs recorded yet.)*")
-
-    return "\n".join(lines)
+        groups = data["comparison_groups"]
+        stalled = [g for g in groups if g["plateau"]["detected"]]
+        lines.extend(["", f"{data['datasets_count']} datasets · {data['methods_count']} registered methods · "
+                      f"{data['lessons_count']} lessons · comparison groups {len(groups)} · plateau alerts {len(stalled)}",
+                      "Use `status --track NAME` for jobs and comparisons, `where TEXT` for evidence and `query --track NAME` for runs."])
+    return "\n".join(lines).replace(AUTO_NOW_END, "&lt;!-- cns:auto:end --&gt;")
 
 
 def _sync_now_md(root: Path, truth: dict[str, Any]) -> None:
@@ -2255,56 +2329,17 @@ def cmd_freeze(args: argparse.Namespace) -> int:
 def cmd_status(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root)
     truth = _load_truth(root)
-    if not args.json:
-        print(_render_now_auto_section(root, truth))
-        print("\nRead '.cns/NOW.md', '.cns/KNOWLEDGE.md', and '.cns/HARNESS_NOTES.md' for live strategy, distilled lessons, and server quirks.")
-        return 0
-
-    hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
-    runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
-    lessons = _read_jsonl(_ledger_path(root, LESSONS_LEDGER))
-    frozen_ok, frozen_issues = _check_frozen_hashes(root, truth)
-    fresh = _knowledge_staleness_summary(root, runs, lessons)
-
-    champion_hyp = next((h for h in reversed(hyps) if h.get("status") == "champion"), None)
-    over_patched = [h["id"] for h in hyps if h.get("status") == "active" and h.get("over_patched")]
-
-    pinned_cnt = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
-    max_snaps = int(truth.get("policy", {}).get("max_active_snapshots", DEFAULT_MAX_ACTIVE_SNAPSHOTS))
-
-    summary = {
-        "project": truth.get("project", {}),
-        "wandb": truth.get("wandb", {}),
-        "eval_hash": _combined_eval_hash(truth),
-        "frozen_ok": frozen_ok,
-        "frozen_issues": frozen_issues,
-        "datasets_count": len(truth.get("datasets", {})),
-        "methods_count": len(truth.get("methods", {})),
-        "quarantine_count": len(truth.get("quarantine", [])),
-        "hypotheses_count": len(hyps),
-        "runs_count": len(runs),
-        "active_snapshots": {"count": pinned_cnt, "max": max_snaps},
-        "tracks": sorted({h["track"] for h in hyps if h.get("track", "main") != "main"}),
-        **_progress(truth, runs),
-        "lessons_count": fresh["lessons_count"],
-        "scratch_files_count": fresh["scratch_files_count"],
-        "running_jobs": fresh["running_jobs"],
-        "pending_verdict_runs": fresh["pending_verdict_runs"],
-        "undistilled_runs": fresh["undistilled_runs"],
-        "champion_hyp": champion_hyp["id"] if champion_hyp else None,
-        "over_patched_alerts": over_patched,
-        "recent_runs": runs[-5:],
-    }
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    if args.json:
+        print(json.dumps(_status(root, truth, args.track), indent=2, ensure_ascii=False))
+    else:
+        print(_render_now_auto_section(root, truth, args.track))
     return 0
 
 
 def cmd_where(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root)
     truth = _load_truth(root)
-    hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
-    runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
-
+    hyps, runs, lessons = _history(root, truth)
     q = args.query.strip().lower()
     matches: dict[str, list[dict[str, Any]]] = {
         "datasets": [],
@@ -2353,10 +2388,49 @@ def cmd_where(args: argparse.Namespace) -> int:
         if q in {"all", "quarantine"} or (not strict_status_q and q in hay):
             matches["quarantine_warnings"].append(item)
 
+    # Search only the small research index and explicitly linked study notes, never artifacts or raw logs.
+    evidence = []
+    keyword = not strict_status_q and q not in {
+        "all", "dataset", "datasets", "data", "method", "methods", "eval", "evals", "metric",
+        "metrics", "hyp", "hyps", "hypothesis", "hypotheses", "quarantine",
+    }
+    if keyword:
+        def hit(source: str, text: str, track: str = "") -> None:
+            if q in f"{source} {track} {text}".lower():
+                evidence.append(dict(source=source, track=track, text=text))
+
+        notes = {_cns_dir(root) / f: "" for f in (KNOWLEDGE_FILE, HARNESS_NOTES_FILE)}
+        for name, info in truth.get("tracks", {}).items():
+            study = info.get("study", "")
+            hit("track", f"{info.get('note', '')} {study}".strip(), name)
+            path = _resolve_project_path(root, study)
+            if study and _is_relative_to(path, root) and path.suffix.lower() == ".md":
+                notes[path] = name
+        for i, lesson in enumerate(lessons, 1):
+            refs = " ".join(filter(None, [lesson.get("hyp_id"), *lesson.get("evidence", [])]))
+            hit(f".cns/ledger/lessons.jsonl:{i}", f"{lesson['kind']} {lesson['summary']} {refs}", lesson["track"])
+        for path, name in notes.items():
+            if path.is_file():
+                with path.open(encoding="utf-8", errors="replace") as fh:
+                    for i, line in enumerate(fh, 1):
+                        if q in line.lower():
+                            hit(f"{_rel_or_abs(path, root)}:{i}", line.strip(), name)
+        states = {job["run_id"]: job["state"] for job in _running_jobs_status(runs)}
+        for r in reversed(runs):
+            fields = ("hyp_id", "method_id", "data_id", "tier", "verdict", "notes")
+            state = states.get(r["run_id"], r.get("status"))
+            hit(r["run_id"], f"{state} " + " ".join(str(r[k]) for k in fields if r.get(k)), r["track"])
+    matches["evidence"] = evidence
+
     if args.json:
         print(json.dumps(matches, indent=2, ensure_ascii=False))
         return 0
 
+    if keyword:
+        for key in ("datasets", "methods", "evals", "hypotheses"):
+            if len(matches[key]) > 6:
+                print(f"{len(matches[key])} {key} matched. Showing six, use --json for all.")
+                matches[key] = matches[key][:6]
     found_any = False
     if matches["datasets"]:
         found_any = True
@@ -2378,12 +2452,21 @@ def cmd_where(args: argparse.Namespace) -> int:
         found_any = True
         print("Hypotheses:")
         for h in matches["hypotheses"]:
-            print(f"  - {h['id']} [{h.get('status')}/{h.get('verdict', 'pending')}]: {h.get('title')} (runs={h.get('runs', [])})")
+            ids = h["runs"]
+            recent = f"{len(ids)} runs, latest {ids[-1]}" if len(ids) > 4 else f"runs={ids}"
+            print(f"  - {h['id']} [{h['track']}] [{h.get('status')}/{h.get('verdict', 'pending')}]: {h.get('title')} ({recent})")
     if matches["quarantine_warnings"]:
         found_any = True
         print("QUARANTINED / DO NOT USE:")
         for w in matches["quarantine_warnings"]:
             print(f"  - [QUARANTINE] {w['path']} (reason: {w.get('reason', '')})")
+    if evidence:
+        found_any = True
+        print(f"Evidence ({len(evidence)} matches, use --json for full text):")
+        for item in evidence[:12]:
+            label = f"[{item['track']}] " if item["track"] else ""
+            start = max(0, item["text"].lower().find(q) - 70)
+            print(f"  - {label}{item['source']} · {item['text'][start:start + 200]}")
     if not found_any:
         print(f"No canonical truth match for '{args.query}'. Check TRUTH_MAP.json or register it first.")
     return 0
@@ -2411,12 +2494,11 @@ def cmd_hyp(args: argparse.Namespace) -> int:
             primary_parent = parents_list[0]
             # Track selection is local to the hypothesis, never a mutable workspace switch.
             by_parent = {h["id"]: h.get("track", "main") for h in hyps}
+            by_parent.update(_track_index(truth))
             inherited = {by_parent.get(p, "main") for p in parents_list}
             track = inherited.pop() if len(inherited) == 1 else "main"
             if args.track is not None:
-                track = args.track.strip()
-            if not re.fullmatch(r"[\w.-]+", track):
-                raise ValueError("Use a short track name with letters, numbers, underscores, dots or hyphens.")
+                track = _track_name(args.track)
             over_patched, op_reasons, inferred_total = _compute_over_patched_for_node(
                 hyps,
                 runs_by_hyp,
@@ -2541,6 +2623,8 @@ def _finalize_run_record(
     all_hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
     track = next((h.get("track", "main") for h in all_hyps if h["id"] == hyp_id), "main")
 
+    track = _track_index(truth).get(hyp_id, track)
+
     manifest = {
         "run_id": run_id,
         "track": track,
@@ -2552,6 +2636,7 @@ def _finalize_run_record(
         "verdict": verdict,
         "status": status,
         "pid": pid,
+        "process_start": _process_start(pid),
         "gpus": gpus,
         "host": env_fp["host"],
         "command": cmd_str,
@@ -2584,6 +2669,7 @@ def _finalize_run_record(
         "verdict": verdict,
         "status": status,
         "pid": pid,
+        "process_start": manifest["process_start"],
         "gpus": gpus,
         "host": env_fp["host"],
         "exit_code": exit_code,
@@ -2715,6 +2801,32 @@ def _split_leading_env_vars(cmd_parts: list[str]) -> tuple[dict[str, str], list[
     return env_overrides, cmd_parts[idx:]
 
 
+def _finish_wrapped(root: Path, code_root: Path, run_id: str, metrics: dict[str, Any],
+                    verdict: str, exit_code: int, elapsed: float, notes: str) -> dict[str, Any]:
+    """Finish the launch row in place. Concurrent launches and protocol changes must survive."""
+    with _workspace_lock(root):
+        truth = _load_truth(root)
+        ledger = _ledger_path(root, RUNS_LEDGER)
+        runs = _read_jsonl(ledger)
+        row = next(r for r in runs if r["run_id"] == run_id)
+        if row["status"] != "running":
+            raise ValueError(f"{run_id} already finalized in another session. Check its log before updating.")
+        folder = _cns_dir(root) / RUNS_DIR / run_id
+        manifest = _read_json(folder / "manifest.json")
+        clean = {str(k): _sanitize_metric_value(v) for k, v in metrics.items()}
+        row.update(status="active", verdict=verdict, exit_code=exit_code, metrics=clean,
+                   duration_sec=round(elapsed, 3), updated_at=_utc_now(),
+                   notes=" ".join(filter(None, [row.get("notes"), notes])))
+        manifest.update({k: v for k, v in row.items() if k in manifest}, updated_at=row["updated_at"])
+        _write_json(folder / "metrics.json", clean)
+        _write_json(folder / "manifest.json", manifest)
+        hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
+        _enforce_snapshot_pool_cap(root, code_root, truth, hyps, runs, protect_run_id=run_id)
+        _write_jsonl(ledger, runs)
+        _sync_now_md(root, truth)
+        return manifest
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     cns_root, code_root = _resolve_workspace(args.root)
     raw_cmd = list(args.cmd)
@@ -2746,13 +2858,22 @@ def cmd_run(args: argparse.Namespace) -> int:
         launch_git = _git_info(code_root)
         run_id, run_dir = _allocate_run_id_and_dir(cns_root)
         attached = _attach_files_to_run(cns_root, run_dir, attach_list, source_root=code_root)
+        log_path = run_dir / "stdout.log"
+        _finalize_run_record(
+            cns_root, truth, run_id=run_id, run_dir=run_dir, hyp_id=args.hyp or "",
+            method_id=args.method or "", data_id=args.data or "", tier=args.tier,
+            verdict="pending", cmd_str=shlex.join(raw_cmd), exit_code=None, duration_sec=None,
+            metrics={}, wandb_url=args.wandb_url or "", notes=args.notes or "",
+            log_rel=_rel_or_abs(log_path, cns_root), allow_dirty_eval=args.allow_dirty_eval,
+            status="running", pid=os.getpid(), gpus=args.gpu or "", attached=attached,
+            git_snapshot=launch_git, code_root=code_root,
+        )
 
     child_env = os.environ.copy()
     child_env.update(env_overrides)
     if args.gpu and re.fullmatch(r"\d+(?:,\d+)*", args.gpu.strip()) and "CUDA_VISIBLE_DEVICES" not in env_overrides:
         child_env["CUDA_VISIBLE_DEVICES"] = args.gpu.strip()
 
-    log_path = run_dir / "stdout.log"
     extracted_metrics: dict[str, Any] = {}
     tail_buffer: list[str] = []
     interrupted = False
@@ -2775,8 +2896,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         popen_kw["start_new_session"] = True
 
-    with log_path.open("w", encoding="utf-8", errors="replace", newline="\n") as log_fh:
-        proc = subprocess.Popen(cmd_parts, **popen_kw)
+    with log_path.open("w", encoding="utf-8", errors="replace", buffering=1, newline="\n") as log_fh:
+        try:
+            proc = subprocess.Popen(cmd_parts, **popen_kw)
+        except OSError as exc:
+            log_fh.write(f"[CNS_LAB] Launch failed: {exc}\n")
+            _finish_wrapped(cns_root, code_root, run_id, {}, "pending", 1, 0, "[launch failed]")
+            raise
         timer: threading.Timer | None = None
         if args.timeout and args.timeout > 0:
 
@@ -2831,10 +2957,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.metric:
         metrics.update(_parse_kv_metrics(args.metric))
 
-    verdict = args.verdict
-    if verdict == "pending" and (returncode != 0 or interrupted or timed_out):
-        verdict = "bad"
-    notes = args.notes or ""
+    # An execution failure does not settle the hypothesis, even if a verdict was requested.
+    verdict = "pending" if returncode != 0 or interrupted or timed_out else args.verdict
+    notes = ""
     if interrupted:
         notes = (notes + " [interrupted]").strip()
     if timed_out:
@@ -2842,31 +2967,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if missing_metrics_warn:
         notes = (notes + " " + missing_metrics_warn).strip()
 
-    with _workspace_lock(cns_root):
-        truth = _load_truth(cns_root)
-        manifest = _finalize_run_record(
-            cns_root,
-            truth,
-            run_id=run_id,
-            run_dir=run_dir,
-            hyp_id=args.hyp or "",
-            method_id=args.method or "",
-            data_id=args.data or "",
-            tier=args.tier,
-            verdict=verdict,
-            cmd_str=shlex.join(raw_cmd),
-            exit_code=124 if timed_out else returncode,
-            duration_sec=elapsed,
-            metrics=metrics,
-            wandb_url=args.wandb_url or "",
-            notes=notes,
-            log_rel=_rel_or_abs(log_path, cns_root),
-            allow_dirty_eval=args.allow_dirty_eval,
-            gpus=args.gpu or "",
-            attached=attached,
-            git_snapshot=launch_git,
-            code_root=code_root,
-        )
+    manifest = _finish_wrapped(cns_root, code_root, run_id, metrics, verdict,
+                               124 if timed_out else returncode, elapsed, notes)
 
     if args.json:
         print(json.dumps(manifest, indent=2, ensure_ascii=False))
@@ -3187,9 +3289,7 @@ def cmd_lesson(args: argparse.Namespace) -> int:
 def cmd_lineage(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root)
     truth = _load_truth(root)
-    hyps = _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))
-    runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
-    lessons = _read_jsonl(_ledger_path(root, LESSONS_LEDGER))
+    hyps, runs, lessons = _history(root, truth)
     kn_path = _cns_dir(root) / KNOWLEDGE_FILE
     kn_text = kn_path.read_text(encoding="utf-8") if kn_path.is_file() else ""
 
@@ -3316,27 +3416,36 @@ def cmd_lineage(args: argparse.Namespace) -> int:
 
 def cmd_query(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root)
-    _load_truth(root)
+    truth = _load_truth(root)
+    _, runs, _ = _history(root, truth)
+    states = {job["run_id"]: job["state"] for job in _running_jobs_status(runs)}
+    for r in runs:
+        if r["run_id"] in states:
+            r["observed_state"] = states[r["run_id"]]
 
     if args.run_id:
+        row = next((r for r in runs if r["run_id"] == args.run_id), None)
+        if not row or (args.track and args.track != row["track"]):
+            raise ValueError(f"Run '{args.run_id}' not found in this scope.")
         rdir = _cns_dir(root) / RUNS_DIR / args.run_id
         mpath = rdir / "manifest.json"
         if not mpath.is_file():
             print(f"ERROR: Run '{args.run_id}' not found.", file=sys.stderr)
             return 1
         manifest = _read_json(mpath)
-        payload: dict[str, Any] = {"manifest": manifest}
+        payload: dict[str, Any] = {"manifest": manifest, "track": row["track"]}
+        if args.run_id in states:
+            payload["observed_state"] = states[args.run_id]
         if args.show_patch and (rdir / "code.patch").is_file():
             payload["code_patch"] = (rdir / "code.patch").read_text(encoding="utf-8", errors="replace")
         if args.tail_log > 0 and manifest.get("log_path"):
             lp = _resolve_project_path(root, manifest["log_path"])
             if lp.is_file():
-                lines = lp.read_text(encoding="utf-8", errors="replace").splitlines()
-                payload["log_tail"] = "\n".join(lines[-args.tail_log :])
+                with lp.open(encoding="utf-8", errors="replace") as fh:
+                    payload["log_tail"] = "".join(deque(fh, maxlen=args.tail_log)).rstrip("\n")
         print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0
 
-    runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
     filtered: list[dict[str, Any]] = []
     for r in runs:
         if r.get("status") == "archived" and not args.include_archived:
@@ -3362,7 +3471,7 @@ def cmd_query(args: argparse.Namespace) -> int:
     else:
         for r in filtered:
             print(
-                f"{r['run_id']} | tier={r.get('tier')} | hyp={r.get('hyp_id') or '-'} | "
+                f"{r['run_id']} | {r.get('observed_state', r['status'])} | {r['track']} | tier={r.get('tier')} | hyp={r.get('hyp_id') or '-'} | "
                 f"method={r.get('method_id') or '-'} | data={r.get('data_id') or '-'} | "
                 f"verdict={r.get('verdict')} | metrics={r.get('metrics')}"
             )
@@ -3424,12 +3533,20 @@ def _run_verification(root: Path) -> tuple[bool, list[str], list[str]]:
     if len(active_eval_hashes) > 1:
         warnings.append(f"Active runs span multiple eval_hash values ({', '.join(sorted(active_eval_hashes))}); do not compare across protocols.")
 
+    for name, info in truth.get("tracks", {}).items():
+        if info.get("study") and not _resolve_project_path(root, info["study"]).is_file():
+            warnings.append(f"Track {name} study file missing: {info['study']}")
+
     seen_hyp_ids: set[str] = set()
     for h in hyps:
         hid = str(h.get("id", ""))
         if hid in seen_hyp_ids:
             errors.append(f"Duplicate hypothesis id in hypotheses.jsonl: '{hid}'")
         seen_hyp_ids.add(hid)
+
+    for item, name in _track_index(truth).items():
+        if item not in seen_hyp_ids and item not in seen_run_ids:
+            warnings.append(f"Track {name} references unknown ID {item}.")
 
     for mid, m in truth.get("methods", {}).items():
         if m.get("status") in {"killed", "superseded"}:
@@ -3474,10 +3591,12 @@ def _run_verification(root: Path) -> tuple[bool, list[str], list[str]]:
     if fresh["pending_verdict_runs"]:
         warnings.append(f"Ungraded runs still 'pending': {', '.join(fresh['pending_verdict_runs'][-6:])}")
     if fresh["undistilled_runs"]:
-        warnings.append(f"Graded runs not yet cited in .cns/KNOWLEDGE.md: {', '.join(fresh['undistilled_runs'][-6:])}")
+        warnings.append(f"Graded runs missing from lessons and .cns/KNOWLEDGE.md: {', '.join(fresh['undistilled_runs'][-6:])}")
     for job in fresh["running_jobs"]:
         if "EXITED" in job["state"]:
             warnings.append(f"Async run '{job['run_id']}' (pid={job['pid']}) has exited — finalize via 'cns_lab.py verdict --run-id {job['run_id']} ...'.")
+        elif job["state"] != "RUNNING":
+            warnings.append(f"Run '{job['run_id']}' activity unconfirmed ({job['state']}). Check the owning host and log.")
     if fresh["scratch_files_count"] > SCRATCH_WARN_THRESHOLD:
         warnings.append(f"scratch/ has {fresh['scratch_files_count']} ephemeral files — promote reusable scripts or run 'cns_lab.py gc'.")
 
@@ -3538,7 +3657,7 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
             return 1
         selected = [by_id[rid] for rid in wanted]
     else:
-        selected = [r for r in all_runs if r.get("status") not in {"archived", "running"} and r.get("verdict") != "bad"]
+        selected = [r for r in all_runs if r.get("status") == "active" and r.get("verdict") in {"good", "engineer"}]
 
     if args.tier:
         allowed_tiers = {t.strip().upper() for t in args.tier.split(",") if t.strip()}
@@ -3550,6 +3669,9 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     eval_hashes = {str(r.get("eval_hash", "")) for r in selected if r.get("eval_hash")}
     dirty_runs = [r["run_id"] for r in selected if r.get("dirty_eval_override")]
     if not args.allow_unverified:
+        if any(r["status"] == "running" or r.get("verdict") in UNGRADED for r in selected):
+            print("BLOCKED: Finalize and grade the selected runs before exporting.", file=sys.stderr)
+            return 1
         if len(eval_hashes) > 1:
             print(
                 f"BLOCKED: Selected runs span multiple eval_hash protocols ({', '.join(sorted(eval_hashes))}). "
@@ -3693,8 +3815,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     """Compare a candidate run against Champion, Baseline, or another run_id (metrics, runtime, eval_hash, commit diff + code.patch)."""
     cns_root, code_root = _resolve_workspace(args.root)
     truth = _load_truth(cns_root)
-    hyps = _read_jsonl(_ledger_path(cns_root, HYPOTHESES_LEDGER))
-    runs = _read_jsonl(_ledger_path(cns_root, RUNS_LEDGER))
+    hyps, runs, _ = _history(cns_root, truth)
     by_id = {r["run_id"]: r for r in runs}
 
     if args.run_id not in by_id:
@@ -3749,7 +3870,9 @@ def cmd_compare(args: argparse.Namespace) -> int:
     c_dur = cand.get("duration_sec")
     r_dur = ref.get("duration_sec")
     dur_ratio = round(c_dur / r_dur, 3) if (isinstance(c_dur, (int, float)) and isinstance(r_dur, (int, float)) and r_dur > 0) else None
-    same_eval = cand.get("eval_hash") == ref.get("eval_hash")
+    known = all(r.get("eval_hash") and r["eval_hash"] != "unfrozen" and not r.get("dirty_eval_override")
+                for r in (cand, ref))
+    same_eval = cand["eval_hash"] == ref["eval_hash"] if known else None
 
     # Show committed git diff between ref_commit and cand_commit (critical when following Git Ratchet!)
     ref_commit = ref.get("git_commit")
@@ -3818,7 +3941,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
         print(f"[DIFFERENT SCOPES] track/data/tier/eval: {_scope(cand)} vs {_scope(ref)}. Check comparability before interpreting deltas.")
     print(
         f"Eval hash: cand={cand.get('eval_hash')} vs ref={ref.get('eval_hash')} "
-        + ("[MATCH]" if same_eval else "[MISMATCH — DO NOT COMPARE DIRECTLY]")
+        + ("[UNVERIFIED]" if same_eval is None else "[MATCH]" if same_eval else "[MISMATCH — DO NOT COMPARE DIRECTLY]")
     )
     print(
         f"Commits: ref={(ref_commit or 'none')[:12]}{' (dirty)' if ref_had_dirty_patch else ''} -> "
@@ -3828,7 +3951,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if live_log_parsed:
         print("(Parsed live CNS_METRIC lines from running job log; finalize via `cns_lab.py verdict`.)")
     elif not cand_m and cand.get("status") == "running":
-        print("(Candidate is still 'running' with empty metrics — ingest via `cns_lab.py verdict <id> --metric ... --verdict pending` first.)")
+        print("(Open launch with no metrics. Check status and logs before finalizing.)")
     for k, d in deltas.items():
         sign = f"{d['delta']:+g}" if isinstance(d["delta"], (int, float)) else "n/a"
         print(f"  - {k}: {d['ref']} -> {d['cand']} (delta={sign})")
@@ -4206,11 +4329,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_freeze)
 
     # status / where
-    sp = sub.add_parser("status", help="Show live research state, frozen integrity, running jobs, and recent verified runs.")
+    sp = sub.add_parser("track", help="Update an agreed study's handoff without changing the shared phase.")
+    sp.add_argument("name")
+    sp.add_argument("--note", help="Replace the decision and next test in one sentence.")
+    sp.add_argument("--study", help="Link the existing study file. Pass an empty string to clear.")
+    sp.add_argument("--include", help="Index past hypothesis or standalone run IDs, comma separated.")
+    sp.set_defaults(func=cmd_track)
+
+    sp = sub.add_parser("status", help="Show live research state and outstanding work by track.")
+    sp.add_argument("--track", default="", help="Focus on one study, including its jobs, evidence and comparisons.")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_status)
 
-    sp = sub.add_parser("where", help="Look up canonical paths/commands for datasets, methods, evals, or champion.")
+    sp = sub.add_parser("where", help="Find assets, tracks, runs and lessons by keyword or ID.")
     sp.add_argument("query", help="Keyword, ID, or 'dataset' / 'method' / 'eval' / 'champion' / 'baseline' / 'all'.")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_where)
@@ -4369,7 +4500,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--run-id", default="")
     sp.add_argument("--show-patch", action="store_true")
     sp.add_argument("--tail-log", type=int, default=0)
-    sp.add_argument("--track", help="Filter listed runs by research track (legacy runs belong to main).")
+    sp.add_argument("--track", help="Filter runs by research track, including indexed history.")
     sp.add_argument("--hyp", default="")
     sp.add_argument("--method", default="")
     sp.add_argument("--data", default="")

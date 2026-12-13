@@ -2,17 +2,35 @@
 
 > **Status: Beta** (`v1.1.0-beta`) — interfaces may still change between releases.
 
-A lean, high-leverage AI agent skill for long-horizon AI/ML algorithm research—combining canonical ground-truth indexing (anti-wrong-data / anti-wrong-method), North Star thesis & phase alignment, crazy-scientist anti-stacking ideation with high-school readability, ScientistTwo-inspired full-trajectory evolution and reverse method refinement, stdlib-only provenance verification, and zero-context triple-lens review.
-
-Full agent instructions live in [`SKILL.md`](./SKILL.md) and [`references/`](./references/).
+Keep one shared project and follow each research question from decision to evidence. Start with [the skill](SKILL.md). The CLI needs Python 3.9+ and no extra packages.
 
 ## Research tracks
 
-The agent checks the question against existing studies. If an independent goal emerges, it asks once before splitting. For example, validating the measuring instrument may warrant its own study while testing another model on the same measurements may fit the current one. The CLI stays noninteractive.
+Single-study work uses `main` automatically. The agent asks once when a separate question needs its own success criterion. A new method testing the same claim stays in place.
 
-After agreement, use `hyp add --track quality` with the usual hypothesis fields. A child inherits its parents' shared track. Attach jobs with `--hyp` as usual and list them with `query --track quality`. A joint hypothesis such as `--kind cross --parent H04,H09` keeps both parents. Mixed tracks rejoin `main` unless you specify another track. Older records count as `main` without migration.
+Use `hyp add --track quality` on the first hypothesis of an agreed study. Children inherit a common track. Runs follow `--hyp`. A joint test with `--kind cross --parent H04,H09` records both parents. Mixed tracks default to `main`.
 
-`status` and `lineage` report leaders and plateaus separately by track, dataset ID, evidence tier and evaluation hash. In JSON, use `comparison_groups`. The top-level `frontier` and `plateau` summarize the main track only when it has one scoring group. Automatic comparisons stay within a group. An explicit `--against RUN_ID` can cross groups for inspection. The project phase, Champion and snapshot budget remain shared.
+```bash
+LAB="python3 <skill_dir>/scripts/cns_lab.py"
+$LAB status                              # Fresh observations across all studies
+$LAB status --track quality              # Open work, job logs, findings and matched groups
+$LAB where "sensor drift"                # Registered assets, notes, studies and evidence
+$LAB query --track quality --limit 0     # Every non-archived run in this study
+$LAB query --run-id R-20260101-001 --tail-log 40
+```
+
+An optional note gives meaning to a study even before its first run. Update only what changed. To index older work, use explicit hypothesis IDs or standalone run IDs. Check ownership first. Separate studies may have interleaved runs.
+
+```bash
+$LAB track quality --study docs/calibration.md --note "Paused until an independent sensor is available."
+$LAB track quality --include H02,H07
+```
+
+These pointers live in `TRUTH_MAP.json`. Launch manifests and ledger entries retain their original values. Queries show the effective track alongside the original manifest. Untagged records default to `main`.
+
+`status` checks local processes on demand. `NOW.md` is the last saved snapshot. `run` registers the wrapper PID at launch and completes the same record on exit. Use `start` for external jobs. Check the owning host for remote or unconfirmed jobs and verify logs and metrics before finalizing exited jobs. The CLI never resumes a queue.
+
+In `status --json`, `track_summary` separates observed activity from unresolved exits and ungraded results. The legacy `running_jobs` array includes every open launch with its observed state. Scores and plateaus in `comparison_groups` are grouped by track, dataset, tier and evaluation hash. The top-level frontier and plateau summarize a single unambiguous main comparison. Automatic comparisons stay within a group. Explicit comparisons may cross groups for inspection. The phase, Champion and snapshot budget remain shared.
 
 ## Installation
 

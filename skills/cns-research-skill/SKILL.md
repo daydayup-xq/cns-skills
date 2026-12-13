@@ -1,126 +1,52 @@
 ---
 name: cns-research-skill
-description: "Use when starting, resuming, or changing direction in AI/ML research, especially when a new question may warrant a separate research track within a larger project. Covers project adoption, hypothesis design, staged experiments, evaluation, ablation, and continuity across agents and sessions."
+description: "Use when starting, resuming or changing direction in AI/ML research. Find prior evidence, follow parallel experiments across sessions, recognize independent research questions, and test hypotheses with matched evaluations and ablations."
 license: "PolyForm-Noncommercial-1.0.0"
 metadata:
   version: "1.1.0-beta"
   runtime: "Python 3.9+ stdlib (cns_lab.py)"
 ---
 
-# CNS Research Skill (v1.1)
+# CNS Research
 
-Keep the research question, decisions and evidence recoverable across sessions. Use the smallest experiment that can genuinely change the decision.
+Make the next scientific decision easy to recover. Use the smallest experiment that could change it. Handle the bookkeeping yourself.
 
-The bundled CLI uses Python 3.9+ and the standard library. Run it from the project root.
+Run `python3 <skill_dir>/scripts/cns_lab.py <command>` from the project root. The CLI uses the Python standard library. See `<command> --help` for options.
 
-```bash
-python3 <skill_dir>/scripts/cns_lab.py <command> [args...]
-```
+## Pick up the work
 
----
+- **Existing `.cns/TRUTH_MAP.json`** — run `status`, read the handoff in `.cns/NOW.md` and the relevant parts of `KNOWLEDGE.md` and `HARNESS_NOTES.md`. Use `status --track NAME` for open work, jobs and comparisons. Check processes, logs and artifacts before acting. A saved plan or an exited process alone establishes neither authorization nor success. Respect ownership and pauses.
+- **Existing project without CNS** — start with read-only `adopt` and [existing project guidance](references/adopt-existing-project.md). Preserve working environments, study records and paths.
+- **New project** — align once on thesis, phase, exit test, environment (default `uv`) and WandB. Run `init --scaffold` to set up the workspace and agent instructions.
 
-## Adaptive Entry — Branch on Disk State First
+Use `where TEXT` to find assets, decisions and sources by keyword or ID. Follow the evidence with `query --track NAME`, `query --run-id ID --tail-log 80` or `lineage` for ancestors and rejected ideas. Use `--json` for complete results.
 
-1. **Check whether `.cns/TRUTH_MAP.json` exists**:
-   - **Present (resuming or switched agent)**: run `cns_lab.py status` **and** read `.cns/NOW.md`, `.cns/KNOWLEDGE.md`, and `.cns/HARNESS_NOTES.md` (do not re-init). Reconcile relevant pending runs with actual jobs and logs. Respect other sessions' ownership and paused work.
-   - **Absent in an existing repository**: open [references/adopt-existing-project.md](references/adopt-existing-project.md) and run read-only `cns_lab.py adopt` first.
-   - **Absent in a new project**: align once on **North Star Thesis**, **Current Phase Focus**, **Environment** (default `uv` unless user specifies an existing conda/venv), and **WandB**, then run `cns_lab.py init --scaffold` (installs the clean 8-folder layout, `.gitignore`, and managed `AGENTS.md` + `CLAUDE.md`/`GEMINI.md` bridges).
-2. **Task-specific deep playbooks (lazy-load only when needed)**:
-   - Brownfield adoption & layout hygiene -> [references/adopt-existing-project.md](references/adopt-existing-project.md).
-   - Ideation, orthogonal seeding, failure synthesis, or pivot -> [references/scientist-ideation.md](references/scientist-ideation.md) + `cns_lab.py lineage`.
-   - Staged runs, probes, ablations, & reverse refinement -> [references/mechanism-and-ablation.md](references/mechanism-and-ablation.md).
-   - Independent novelty, promotion, or attribution review -> [references/blind-review-prompt.md](references/blind-review-prompt.md).
+## Follow the question
 
----
+Compare the user's goal with existing studies as the conversation evolves. A different method, dataset or scale testing the same claim usually belongs in the same track.
 
-## Research decisions
+When a new question has an independent success criterion and no matching study, proactively ask once in the user's language. Explain the distinction briefly. “We're testing prediction accuracy. Should we study measurement reliability separately, or keep it as a check here?” Honor explicit choices and remember them in the study. Without agreement, keep the structure unchanged and continue independent authorized work.
 
-### 1. Recognize a new research question
-Keep the shared thesis, phase, exit criterion, non-goals and environment in `.cns/TRUTH_MAP.json`. At intake and as the conversation evolves, compare the user's question with the current study and existing tracks.
+For an agreed track, give its first hypothesis `hyp add --track NAME`. Children inherit a common track, runs follow `--hyp`. To combine studies, link both parents with `--kind cross --parent H04,H09` and test the combination against the shared baseline. Mixed parents default to `main`. The project phase and Champion remain shared.
 
-- **Same decision** — continue in place. Changing the method, dataset or scale to test the same claim usually belongs in the same study. Reuse a matching track and honor earlier choices.
-- **Independent question** — when the user starts exploring a distinct goal with its own success criterion and no matching track, proactively ask once in their language. Explain what changed and offer a choice. “We're testing prediction accuracy. Should we study measurement reliability as a separate track, or keep it as a check within this study?”
-- **Respect the choice** — explicit instructions settle it. Without agreement, keep the structure unchanged and continue authorized work independent of the split. Note the answer in existing study notes or the preserved part of `.cns/NOW.md` for future sessions.
+## Design a decisive test
 
-For an agreed track, note its question, next decisive test and how the result feeds back. Tag its first hypothesis with `hyp add --track NAME`. Runs follow `--hyp`. Use `query --track NAME` to find them. Keep the project phase and Champion intact unless explicitly redirected. When combining tracks, link parents with `--kind cross --parent H04,H09` and retest the combination against the shared baseline.
+Distinguish the scientific quantity, the measurement and the decision. Explain how the output supports that decision with a small example. Challenge a weak premise with evidence and a sharper test. If conventions obstruct a fair comparison, check whether inputs or labels can be recomputed consistently.
 
-### 2. Keep one source of truth
-Check `status` or `where <query>` first. Treat `.cns/TRUTH_MAP.json` as an allowlist. Run registered active, baseline or champion methods and cite verified runs in `.cns/ledger/runs.jsonl`. Triage unknown files before use. Quarantine in `.rgignore` affects search only. Hosts may use `guard --pre-edit <path>` to protect frozen files.
+Use `hyp add` to state the limitation, change, intuition, cost in modules or losses, measurable mechanism prediction and falsifier. Keep repairs under the same hypothesis. Link structural changes with `--parent`. If `OVER-PATCHED` appears, isolate the simplest mechanism or revisit an assumption. For alternatives or a pivot, consult [ideation](references/scientist-ideation.md).
 
-Respect existing layouts. For new projects use `--scaffold`. Keep shared implementations in `src/`, third-party methods in `base_src/`, frozen evaluation in `eval/` and variants in configs. Put one-off probes in `scratch/`, preserve them with `--attach` or promote reusable logic, and use `gc` for stale scratch files. Log recurring operational issues once via `lesson --kind harness`.
+Match the evidence to the claim. A proxy can screen ideas. Before recommending a training change, compare the simplest matched alternative in the intended training regime. Retain conditions that could reverse the conclusion. Report where the proxy disagreed and what remains untested.
 
-### 3. Exercise judgment
-Challenge a weak premise once with evidence and a sharper test. Clarify material ambiguity and unconfigured WandB at setup. Once aligned, resolve routine choices independently. Use available resources within the user's limits, leaving headroom and other jobs intact. Diagnose failures, preserve useful traces, and continue independent work if one track is blocked.
+## Run and verify
 
-### 4. Start from the scientific target
-Distinguish the quantity of interest, what is actually measured, and the decision made from it. Explain the path from model output to that decision with a small example, including assumptions or information still needed. Check whether a proposed change affects what the model learns or only how it is scored.
+- Check the allowlist in `.cns/TRUTH_MAP.json`. Use registered active, baseline or champion methods in the registered environment. Reuse local inputs first. Respect access and storage limits when acquiring data. Register new assets and `freeze` canonical evaluation code and splits. Triage unknown paths before use.
+- For [experiments and ablations](references/mechanism-and-ablation.md), smoke-test training, evaluation, checkpoint reload and metric output before a long run. Use available resources within the user's limits. Isolate concurrent edits and outputs, protect other jobs and continue independent work when blocked.
+- Use `run` for wrapped commands or `start` at launch for external jobs. Check artifacts before `verdict`. An execution failure leaves the scientific question open. Before grading `good`, use `compare ID --against MATCHED_ID`. Check the actual split, leakage, training budget and trade-offs even within the same comparison group.
+- Cite verified ledger runs. Claims of reproduction, improvement or completion require fresh disk evidence including `.cns/runs/<id>/metrics.json` and passing `verify`. Reconcile relevant warnings. Check whether a simpler version retains a gain before replacing a working method.
+- Use [independent review](references/blind-review-prompt.md) for major novelty, promotion to Champion or L2, and final attribution. Pass only the artifacts. Honor explicit overrides and use the unattended fallback when needed.
 
-If a data convention gets in the way, check whether you can recompute comparable inputs or labels. Look up registered and cached data before acquiring missing inputs. Respect access and storage limits, register new assets and freeze evaluation splits.
+## Leave a short handoff
 
-### 5. Choose an informative experiment
-Use `hyp add` to describe the failure, one proposed change and why it might help in plain language. Record what it adds or removes (modules and losses), a measurable prediction beyond the headline score and what would refute the idea.
+`NOW.md` summarizes the ledger automatically. When a decision changes, replace the affected track's note with the finding or blocker, next decisive check and how it feeds back. Use `track NAME --note "..." --study path/to/study.md` as needed. Keep chronology in the existing study. Use `phase` only for an explicit change of project direction. See [indexing older studies](README.md#research-tracks).
 
-If one comparison settles the question, start there. Otherwise consider distinct explanations, including a challenge to a basic premise. When `OVER-PATCHED` flags complexity, isolate the simplest mechanism or reconsider an assumption before adding components.
-
-### 6. Match the evidence to the claim
-Retain conditions that could reverse the conclusion. A proxy can screen a mechanism. For claims about training, compare against the simplest matched alternative in the intended training regime. Report the scope tested and whether the proxy agreed.
-
-- Before a long run or after major changes, smoke-test a batch through training, evaluation, checkpoint reload and metric output. Use `run` for wrapped jobs or `start` at launch for external jobs to capture the original commit and patch. Finalize with `verdict`.
-- Isolate concurrent edits. Linked worktrees can share the ledger. The snapshot pool is bounded (default 20). Inspect prior code with `restore <run_id> --out <empty_dir>`. Preserve other tracks' work and evidence when retiring failed variants.
-- `status` and `lineage` group scores and plateau alerts by track, dataset, evidence tier and evaluation hash. Missing IDs can group unrelated runs. Before grading a win `good`, use `compare <candidate> --against <matched_run_id>`, verify the actual split and training conditions, and check for leakage or extra compute.
-- Update the relevant study in `.cns/KNOWLEDGE.md` with the change, evidence, trade-offs and limits. Keep fixes under the same hypothesis. Link structural changes with `--parent`. Test whether a simpler version retains the benefit before replacing a working method.
-
-### 7. Verify before making claims
-- **Iron Law**: Never claim reproduction, improvement, or completion without fresh disk evidence (`.cns/runs/<run_id>/metrics.json`) and passing `cns_lab.py verify`.
-- Freeze canonical eval scripts/splits via `cns_lab.py freeze`.
-- Run zero-context triple-lens review ([references/blind-review-prompt.md](references/blind-review-prompt.md)) at three inflection points—major novelty check, promotion to Champion/`L2`, and final ablation attribution—passing ONLY artifacts. Skip on explicit user override; during unattended/overnight runs, auto-fallback to Tier 2/3 instead of pausing.
-
----
-
-## `cns_lab.py` Quick Reference
-
-```bash
-LAB="python3 <skill_dir>/scripts/cns_lab.py"
-
-# 1. Initialize (default uv + clean scaffold) or adopt an existing repo
-$LAB init --scaffold --thesis "<plain north star>" --phase "<stage 1>" --phase-exit "<exit test>" --non-goal "<boundary>" --roadmap "<stage 1>, <stage 2>" --primary-metric "acc:higher" --wandb-mode online --wandb-entity "<team>" --wandb-project "<proj>"
-$LAB adopt                                                    # read-only archaeological scan + env auto-detection
-$LAB adopt --apply --env-cmd "conda run -n proj python" --quarantine old.py results_v1/
-
-# 2. Stay aligned & query allowlist truth
-$LAB status                                                   # live scoreboard, running jobs, git status, scratch count
-$LAB where champion                                           # dataset / method / eval / all / <keyword>
-$LAB phase --activate "<next stage>" --phase-exit "<exit test>" --non-goal "<boundary>"
-
-# 3. Register allowlist truth & freeze eval integrity
-$LAB register dataset    --id <id> --path <path> --source "<url>" --prep-script "src/data/prep.py"
-$LAB register method     --id <id> --cmd "uv run python src/train.py" --files "src/train.py,src/model.py" --status baseline
-$LAB register eval       --id <id> --cmd "uv run python eval/run.py" --files "eval/" --freeze
-$LAB register quarantine stale_v2.py old_results/ --reason "superseded"
-$LAB register env        --cmd "uv run python"
-$LAB freeze eval/run.py splits/val.json
-
-# 4. Evolve, launch/run, compare, grade, clean, verify & export
-$LAB hyp add    --title "<slug>" --parent baseline --kind wildcard --limitation "..." --plain "..." --delta-modules 0 --delta-losses 0 --total-losses 1 --prediction "..." --falsify "..."
-# For an agreed subquestion add --track NAME to hyp add. Children inherit a shared track.
-$LAB query --track NAME                                       # untagged and mixed-parent work defaults to main
-$LAB run        --hyp H01 --method m1 --data d1 --tier L1 --gpu 0 --timeout 7200 --attach scratch/probe.py -- uv run python src/train.py
-$LAB start      --hyp H02 --method m2 --data d1 --tier L1 --gpu 0,1 --pid 12345 --log outputs/h02.log --cmd "uv run python src/train.py"
-$LAB compare    R-20261211-002 --against R-20261211-001       # inspect metrics (live log or finalized), runtime ratio & git commit/patch diff BEFORE grading good
-$LAB verdict    R-20261211-002 --verdict good --metric acc=0.861 --wandb-url "https://..." --notes "verified clean"
-$LAB record     --hyp H01 --method m1 --data d1 --tier L1 --verdict pending --cmd "..." --metric acc=0.842 --log logs/h01.log
-$LAB lesson     --kind confirmed --hyp H01 --evidence R-20261211-002 --summary "<change> -> <delta> -> <rule>"
-$LAB lineage                                                  # Top Frontier (<=3), Plateau alert, compact tree + KNOWLEDGE.md (--full to expand dead branches)
-$LAB restore    R-20261211-002 --branch exp/cross-h02         # restore any active-pool (<=20) version's exact code for cross-pollination
-$LAB query      --run-id R-20261211-002 --tail-log 80 --show-patch
-$LAB gc                                                       # archive ephemeral scratch/ clutter cleanly
-$LAB verify                                                   # frozen hashes + manifest/metrics/allowlist audit
-$LAB export-figure --tier L2 --verdict good --out figures_handoff   # verified handoff for `cns-results-figure-skill`
-```
-
-### Progressive Reference Library (Open Only When Needed)
-- [references/adopt-existing-project.md](references/adopt-existing-project.md) — Brownfield triage, `base_src/` & `scratch/` lifecycle layout, Overlay vs Tidy cleanup.
-- [references/scientist-ideation.md](references/scientist-ideation.md) — Compare explanations, test assumptions and simplify.
-- [references/mechanism-and-ablation.md](references/mechanism-and-ablation.md) — Evidence tiers, execution, leakage checks, ablation and figure handoff.
-- [references/blind-review-prompt.md](references/blind-review-prompt.md) — Zero-context triple-lens review rubric with overnight auto-fallback.
-- **Skill feedback, pruning & upstream issues**: when this skill itself causes recurring friction or needs pruning/upstream reporting, invoke `cns-evolve-skill` (keep single-project tweaks in `.cns/HARNESS_NOTES.md`, never in universal rules).
+Keep shared conclusions in `KNOWLEDGE.md` and group specific findings by question. Cite run IDs, conditions, adverse evidence and what would change the decision. Use `lesson` to make evidence searchable and `lesson --kind harness` for reusable operational traps. Keep transient process details in the launch record. Re-read shared notes before editing and leave unrelated work intact.

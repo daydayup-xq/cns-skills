@@ -75,6 +75,127 @@ class TestCnsLab(unittest.TestCase):
             self.assertIn("track=cost", call("lineage"))
             call("verify")
 
+    def test_handoff_resolves_history_without_rewriting_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            cns = ws / ".cns"
+
+            def call(*args: str) -> str:
+                rc, out, err = _run_cli(ws, *args)
+                self.assertEqual(rc, 0, err)
+                return out
+
+            call("init", "--phase", "Shared", "--primary-metric", "err:lower")
+            call("hyp", "add", "--title", "sensor", "--limitation", "noise", "--plain", "Match clocks.",
+                 "--prediction", "less error", "--falsify", "no change")
+            a = json.loads(call("record", "--hyp", "H01", "--metric", "err=1", "--verdict", "good", "--json"))
+            b = json.loads(call("record", "--metric", "err=2", "--verdict", "good", "--json"))
+            call("lesson", "--kind", "ruled_out", "--evidence", a["run_id"], "--summary", "时钟偏移 only at night")
+            call("lesson", "--kind", "harness", "--summary", "UTC conversion")
+            with (cns / "KNOWLEDGE.md").open("a", encoding="utf-8") as f:
+                f.write("Night sensor exception [" + a["run_id"] + "]\n")
+            (ws / "study.md").write_text("# Sensor", encoding="utf-8")
+            # Simulate records that predate track support.
+            for f in (cns / "ledger").glob("*.jsonl"):
+                rows = [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines()]
+                for row in rows:
+                    row.pop("track", None)
+                cns_lab._write_jsonl(f, rows)
+            saved = {f: f.read_bytes() for f in cns.rglob("*.json*")}
+            call("track", "timing", "--include", "H01", "--study", "study.md", "--note", "Paused until July")
+            call("track", "timing", "--note", "Test drift at dawn")
+            call("track", "design", "--note", "Design only")
+            for f, data in saved.items():
+                if f.name != "TRUTH_MAP.json":
+                    self.assertEqual(f.read_bytes(), data)
+            view = json.loads(call("status", "--track", "timing", "--json"))
+            self.assertEqual(view["runs_count"], 1)
+            self.assertEqual(view["comparison_groups"][0]["track"], "timing")
+            self.assertEqual(view["project"]["current_phase"], "Shared")
+            self.assertIn("时钟偏移", call("status", "--track", "timing"))
+            self.assertNotIn(a["run_id"], call("status", "--track", "main"))
+            self.assertIn("Design only", call("status"))
+            self.assertIn("study.md", call("status"))
+            self.assertNotIn("until July", call("status"))
+            self.assertIn(a["run_id"], call("query", "--track", "timing"))
+            self.assertIn("track=timing", call("lineage"))
+            comparison = json.loads(call("compare", a["run_id"], "--against", b["run_id"], "--json"))
+            self.assertFalse(comparison["same_scope"])
+            self.assertIsNone(comparison["same_eval_hash"])
+            self.assertIn("timing", call("where", "时钟偏移"))
+            self.assertIn("KNOWLEDGE.md:", call("where", a["run_id"]))
+            self.assertIn("HARNESS_NOTES.md:", call("where", "utc conversion"))
+            self.assertIn("study.md", call("where", "dawn"))
+            for args in [("--include", "H01"), ("--include", "H99"), ("--study", "missing.md")]:
+                self.assertNotEqual(_run_cli(ws, "track", "other", *args)[0], 0)
+            self.assertNotIn("other", json.loads(call("status", "--json"))["tracks"])
+            child = json.loads(call("hyp", "add", "--parent", "H01", "--title", "child",
+                                     "--limitation", "l", "--plain", "Try again.", "--prediction", "p",
+                                     "--falsify", "f", "--json"))
+            self.assertEqual(child["hypothesis"]["track"], "timing")
+            call("verify")
+
+    def test_wrapped_run_visible_while_alive_and_finalized_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            self.assertEqual(_run_cli(ws, "init")[0], 0)
+            # A second session reads the real CLI while the child is still running.
+            inner = ("import subprocess,sys,json,pathlib; "
+                     "data=subprocess.check_output([sys.executable,sys.argv[1],'status','--json']); "
+                     "pathlib.Path('mid.json').write_bytes(data); print('CNS_METRIC: err=0.23')")
+            rc, out, err = _run_cli(ws, "run", "--json", "--", sys.executable, "-c", inner, cns_lab.__file__)
+            self.assertEqual(rc, 0, err)
+            manifest = json.loads(out)
+            during = json.loads((ws / "mid.json").read_bytes())
+            self.assertEqual([r["run_id"] for r in during["running_jobs"]], [manifest["run_id"]])
+            self.assertEqual(during["running_jobs"][0]["state"], "RUNNING")
+            self.assertEqual(during["pending_verdict_runs"], [])
+            after = json.loads(_run_cli(ws, "status", "--json")[1])
+            self.assertEqual(after["runs_count"], 1)
+            self.assertEqual(after["running_jobs"], [])
+            self.assertEqual(after["pending_verdict_runs"], [manifest["run_id"]])
+            self.assertEqual(_run_cli(ws, "verify")[0], 0)
+
+    def test_open_jobs_and_early_evidence_survive_a_busy_track(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            _run_cli(ws, "init")
+            first = json.loads(_run_cli(ws, "record", "--verdict", "good", "--json")[1])["run_id"]
+            unknown = json.loads(_run_cli(ws, "start", "--json")[1])["run_id"]
+            rc, _, err = _run_cli(ws, "track", "quiet", "--include", f"{first},{unknown}")
+            self.assertEqual(rc, 0, err)
+            self.assertIn(unknown, _run_cli(ws, "verify")[1])
+            ledger = ws / ".cns" / "ledger" / "runs.jsonl"
+            for i in range(30):
+                cns_lab._append_jsonl(ledger, dict(run_id=f"busy-{i}", status="active", verdict="pending"))
+            view = json.loads(_run_cli(ws, "status", "--json")[1])
+            quiet = view["track_summary"]["quiet"]
+            self.assertEqual(quiet["unknown"], [unknown])
+            self.assertEqual(quiet["uncited"], [first])
+            self.assertEqual(quiet["running"], [])
+            self.assertEqual(len(view["track_summary"]["main"]["pending"]), 30)
+            self.assertNotIn("busy-0", _run_cli(ws, "status")[1])
+            self.assertIn("busy-0", _run_cli(ws, "status", "--track", "main")[1])
+            self.assertEqual(json.loads(_run_cli(ws, "query", "--run-id", unknown)[1])["track"], "quiet")
+            self.assertNotEqual(_run_cli(ws, "query", "--track", "main", "--run-id", unknown)[0], 0)
+
+    def test_execution_failure_is_not_a_scientific_verdict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            _run_cli(ws, "init", "--primary-metric", "err:lower")
+            for cmd in ([str(ws / "no-such-executable")],
+                        [sys.executable, "-c", "print('CNS_METRIC: err=0');raise SystemExit(3)"]):
+                rc, _, _ = _run_cli(ws, "run", "--verdict", "good", "--", *cmd)
+                self.assertNotEqual(rc, 0)
+            st = json.loads(_run_cli(ws, "status", "--json")[1])
+            self.assertEqual(st["frontier"], [])
+            self.assertEqual(st["running_jobs"], [])
+            self.assertEqual(len(st["track_summary"]["main"]["pending"]), 2)
+            self.assertNotIn("latest_graded", st["track_summary"]["main"])
+            rid = st["pending_verdict_runs"][0]
+            self.assertNotEqual(_run_cli(ws, "export-figure", "--runs", rid, "--out", "figure")[0], 0)
+            self.assertEqual(_run_cli(ws, "verify")[0], 0)
+
     def test_a_proxy_or_another_track_cannot_create_a_plateau(self) -> None:
         truth = {"project": {"primary_metric": "acc:higher"}}
 
@@ -716,6 +837,8 @@ class TestCnsLab(unittest.TestCase):
             )
             self.assertEqual(rc, 124)
             self.assertIn("TIMEOUT", t_out)
+            timeout = json.loads(_run_cli(ws, "query", "--limit", "1", "--json")[1])[0]
+            self.assertEqual((timeout["exit_code"], timeout["verdict"]), (124, "pending"))
 
             # Scratch hygiene alert (>5 files) + `gc` archives cleanly into _archive/scratch_*/
             for i in range(6):

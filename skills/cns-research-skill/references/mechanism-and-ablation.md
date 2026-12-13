@@ -27,7 +27,7 @@ Choose the smallest test that preserves the mechanism. For example, a frozen rep
 - **Lock Code at Launch Time for Async Jobs**: for background/tmux/multi-GPU runs, call `cns_lab.py start --hyp ... --gpu ... --pid ... --log ...` **at launch** so the exact starting `git commit` + `code.patch` is frozen before you edit code for parallel work; finalize later with `cns_lab.py verdict --run-id ... --verdict ... --metric ...`.
 - **Git Ratchet & Dead-Code Cleanup**: Isolate parallel edits and use distinct output paths. Before retiring a variant, check which tracks still depend on its code and artifacts.
 - **Prevent Script Pile-Up**: keep one-off probes in `scratch/`, bind them into immutable snapshots with `--attach scratch/foo.py`, promote genuinely reusable probes to `eval/`/`src/`, and sweep stale scratch files with `cns_lab.py gc`.
-- **Prevent silent drift**: lock canonical evals/splits with `cns_lab.py freeze`, keep raw logs on disk in `.cns/runs/<run_id>/`, and inspect selectively via `cns_lab.py query --run-id ... --tail-log 80`. If the exact same crash resists 2–3 fix attempts, flush state to `NOW.md`/`HARNESS_NOTES.md` and reset context cleanly.
+- **Prevent silent drift**: lock canonical evals/splits with `cns_lab.py freeze`, keep raw logs on disk in `.cns/runs/<run_id>/`, and inspect selectively via `cns_lab.py query --run-id ... --tail-log 80`. If blocked, note the cause and next check on the affected track.
 
 ---
 
@@ -43,13 +43,7 @@ After each substantive run or batch, grade the run (`cns_lab.py verdict --run-id
 - **`engineer`**: the underlying mechanism or intermediate probe shows genuine promise, but a specific, diagnosable implementation, optimization, or coupling issue holds back the aggregate score. Fix the root cause and **re-run under the same `hyp_id` (new `run_id`)** so bug/OOM fixes do not bloat the hypothesis tree; only spawn a child hypothesis (`--parent Hxx`) for a structural mechanism change.
 - **`bad`**: the core hypothesis is falsified, gains vanish under fair evaluation, or complexity outweighs value. Preserve the failure trace and retire only code owned by this experiment.
 
-**Mandatory Causal Distillation Loop (After Every Experimental Batch)**:
-1. Record concrete takeaways via `cns_lab.py lesson --kind confirmed|ruled_out|anomaly|harness --evidence R-... --summary "<isolated change> -> <metric + probe + runtime delta> -> <transferable rule>"`.
-2. Update only the relevant study in `.cns/KNOWLEDGE.md` (the CLI never overwrites `KNOWLEDGE.md` body, and `status` flags graded runs missing from `KNOWLEDGE.md`) using that comparative causal format so the next session immediately sees:
-   - What mechanisms are confirmed (and any trade-offs across datasets/metrics);
-   - Which directions are ruled out and *why* (hypothesis failure vs missing condition);
-   - Any unexpected slice gains, probe anomalies, or clues worth exploiting next;
-   - The updated lineage frontier.
+After a batch, record the evidence once with `lesson --hyp H01 --kind confirmed|ruled_out|anomaly --evidence R-... --summary "..."`. Distinguish an engineering failure from evidence against the hypothesis. When the conclusion changes, revise the relevant finding in `.cns/KNOWLEDGE.md` with the isolated change, effect, limits and run IDs. Keep full tables and chronology in the study. Use `lesson --kind harness` for reusable operational fixes.
 
 ---
 
