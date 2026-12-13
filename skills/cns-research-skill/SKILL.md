@@ -11,6 +11,8 @@ metadata:
 
 Make the next scientific decision easy to recover. Use the smallest experiment that could change it. Handle the bookkeeping yourself.
 
+Write new records in the user's own language and script unless they request another. Follow their words, ignoring the language of pasted material. Preserve quotes, identifiers, raw evidence and prior entries. If generated headings would differ, localize the values from `render --labels` in `.cns/labels.json` before the next authorized write.
+
 Run `python3 <skill_dir>/scripts/cns_lab.py <command>` from the project root. The CLI uses the Python standard library. See `<command> --help` for options.
 
 ## Pick up the work

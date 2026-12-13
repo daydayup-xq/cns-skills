@@ -30,6 +30,56 @@ def _run_cli(root: Path, *argv: str) -> tuple[int, str, str]:
 
 
 class TestCnsLab(unittest.TestCase):
+    def test_record_language_is_local_and_does_not_translate_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            cns = ws / ".cns"
+
+            def call(*args: str) -> str:
+                rc, out, err = _run_cli(ws, *args)
+                self.assertEqual(rc, 0, err)
+                return out
+
+            defaults = json.loads(call("render", "--labels"))
+            self.assertFalse(cns.exists())
+            cns.mkdir()
+            labels = cns / "labels.json"
+            labels.write_text(json.dumps(dict(defaults, now="État", phase="Étape", knowledge="Résultats",
+                                               harness="Outils", handoff="Relève", tracks="Questions")), encoding="utf-8")
+            call("init", "--phase", "Pilot", "--primary-metric", "acc:higher")
+            call("track", "pilot", "--note", "Conserver la citation «Latest hypothesis».")
+            now = cns / "NOW.md"
+            knowledge = cns / "KNOWLEDGE.md"
+            self.assertIn("# État", now.read_text(encoding="utf-8"))
+            self.assertIn("## Questions", call("status"))
+            self.assertIn("# Résultats", knowledge.read_text(encoding="utf-8"))
+            self.assertIn("# Outils", (cns / "HARNESS_NOTES.md").read_text(encoding="utf-8"))
+            self.assertIn("> Étape: Pilot", knowledge.read_text(encoding="utf-8"))
+            with now.open("a", encoding="utf-8") as fh:
+                fh.write("Texte manuel.\n")
+            manual = now.read_bytes().split(cns_lab.AUTO_NOW_END.encode())[1]
+            self.assertIn("## Relève".encode(), manual)
+            evidence = [cns / "TRUTH_MAP.json", knowledge, *(cns / "ledger").glob("*.jsonl")]
+            saved = [p.read_bytes() for p in evidence]
+            labels.write_text(json.dumps({"now": "研究進度", "phase": "階段"}), encoding="utf-8")
+            call("render")
+            self.assertIn("# 研究進度", now.read_text(encoding="utf-8"))
+            self.assertIn("Conserver la citation «Latest hypothesis».", call("status"))
+            self.assertEqual(manual, now.read_bytes().split(cns_lab.AUTO_NOW_END.encode())[1])
+            self.assertEqual(saved, [p.read_bytes() for p in evidence])
+            self.assertEqual(json.loads(call("status", "--json"))["project"]["current_phase"], "Pilot")
+            call("phase", "--phase", "驗證")
+            self.assertIn("> 階段: 驗證", knowledge.read_text(encoding="utf-8"))
+            self.assertNotIn("Étape: Pilot", knowledge.read_text(encoding="utf-8"))
+            for broken in ('{', '[]', '{"now":42}', r'{"now":"bad\n"}', r'{"now":"\ud800"}',
+                           '{"now":"<!-- cns:auto:start -->"}'):
+                labels.write_text(broken, encoding="utf-8")
+                rc, _, err = _run_cli(ws, "render")
+                self.assertEqual(rc, 0, err)
+                self.assertIn("labels.json", err)
+                self.assertIn(defaults["now"], now.read_text(encoding="utf-8"))
+                self.assertEqual(manual, now.read_bytes().split(cns_lab.AUTO_NOW_END.encode())[1])
+
     def test_approved_tracks_inherit_without_switching_the_project(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)

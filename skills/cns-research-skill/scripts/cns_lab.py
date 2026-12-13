@@ -416,6 +416,7 @@ def _agents_anchor_body() -> str:
         "- Respect the **North Star Thesis**, **Current Phase Focus** and registered **Env / Python**. Reuse existing tracks. For an independent new question, ask once whether to open a separate track or keep it in the current study. Honor prior decisions and keep the project phase unchanged unless explicitly redirected.\n"
         "- Treat `.cns/TRUTH_MAP.json` as an allowlist: run only registered active/baseline/champion methods and cite only verified runs in `.cns/ledger/runs.jsonl`. Place third-party baselines in `base_src/` and one-off probe scripts in `scratch/` (sweep via `cns_lab.py gc`).\n"
         "- Follow `status --track NAME` and `where TEXT` to the evidence. Record launches with `run` or `start`, inspect `compare` before grading `good`, then `verdict`. Check jobs and artifacts before acting. Respect ownership and pauses.\n"
+        "- Write new research notes in the user's language and script unless they request another. Preserve quotes, identifiers and raw evidence.\n"
         "- When a decision changes, replace its `track NAME --note` and distill scoped findings with run IDs in `.cns/KNOWLEDGE.md`. Keep history in the linked study.\n"
         "- Log project/server quirks once via `cns_lab.py lesson --kind harness` into `.cns/HARNESS_NOTES.md`."
     )
@@ -727,16 +728,58 @@ def _escape_md_cell(val: Any) -> str:
     return str(val).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
-def _default_knowledge_template(project_name: str, thesis: str, current_phase: str) -> str:
+# Translate only the surrounding prose. Values from the ledger stay verbatim.
+RECORD_LABELS = {
+    "now": "CNS Research NOW", "updated": "Updated (UTC)", "thesis": "North Star Thesis",
+    "phase": "Current Phase Focus", "exit": "Phase Exit Criterion", "scope": "Out of Scope This Phase (Anti-Drift)",
+    "roadmap": "Phased Roadmap", "metric": "Metric", "eval": "eval", "frozen": "frozen",
+    "baseline": "baseline", "champion": "champion", "env": "Env / Python", "snapshots": "snapshots",
+    "tracks": "Research tracks", "runs": "runs", "latest_hyp": "Latest hypothesis",
+    "latest_graded": "Latest graded run", "running": "Running", "unknown": "Check host or PID",
+    "exited": "Exited, reconcile", "pending": "Awaiting verdict", "uncited": "Review for knowledge",
+    "patch": "Isolate the mechanism before adding complexity.",
+    "scratch": "Scratch Hygiene", "reuse": "Check for reusable scripts before gc.",
+    "datasets": "datasets", "methods": "registered methods", "lessons": "lessons",
+    "groups": "comparison groups", "plateaus": "plateau alerts",
+    "lookup": "Use `status --track NAME` for jobs and comparisons, `where TEXT` for evidence and `query --track NAME` for runs.",
+    "knowledge": "Research Knowledge Graph", "shared": "Shared findings", "by_track": "By research question",
+    "revise": "Revise the relevant conclusion when evidence changes. Keep chronology in the study.",
+    "transfer": "Keep conclusions that transfer across studies here, with scope and run IDs.",
+    "findings": "Group findings by track. Keep trade-offs, ruled-out explanations, anomalies and the next discriminating test.",
+    "harness": "Project Harness Notes", "handoff": "Handoff",
+    "traps": "Record recurring environment, data or tooling traps and their fixes. Job details live in the run ledger.",
+    "manual": "Keep only shared decisions or external work missing from the ledger here.",
+}
+
+
+def _record_labels(root: Path) -> dict[str, str]:
+    path = _cns_dir(root) / "labels.json"
+    if path.is_file():
+        try:
+            values = _read_json(path)
+            if not isinstance(values, dict) or any(
+                not isinstance(v, str) or not v.strip() or v.splitlines() != [v] or "<!--" in v
+                for v in values.values()
+            ):
+                raise ValueError("expected single-line labels")
+            for value in values.values():
+                value.encode("utf-8")
+            return {**RECORD_LABELS, **values}
+        except (OSError, ValueError, RecursionError) as exc:
+            print(f"Warning: ignoring {path} ({exc})", file=sys.stderr)
+    return RECORD_LABELS
+
+
+def _knowledge_line(labels: dict[str, str], key: str, value: str) -> str:
+    return f"> {labels[key]}: {value or 'TBD'} <!-- cns:{key} -->"
+
+
+def _default_knowledge_template(root: Path, project_name: str, thesis: str, current_phase: str) -> str:
+    t = _record_labels(root)
     return (
-        f"# Research Knowledge Graph — {project_name}\n\n"
-        "> Revise the relevant conclusion when evidence changes. Keep chronology in the study.\n"
-        f"> North Star Thesis: {thesis or 'TBD'}\n"
-        f"> Current Phase Focus: {current_phase or 'TBD'}\n\n"
-        "## Shared findings\n"
-        "Keep conclusions that transfer across studies here, with scope and run IDs.\n\n"
-        "## By research question\n"
-        "Group findings by track. Keep trade-offs, ruled-out explanations, anomalies and the next discriminating test.\n"
+        f"# {t['knowledge']} — {project_name}\n\n> {t['revise']}\n"
+        f"{_knowledge_line(t, 'thesis', thesis)}\n{_knowledge_line(t, 'phase', current_phase)}\n\n"
+        f"## {t['shared']}\n{t['transfer']}\n\n## {t['by_track']}\n{t['findings']}\n"
     )
 
 
@@ -744,34 +787,26 @@ def _sync_knowledge_header(root: Path, thesis: str, current_phase: str) -> None:
     kn = _cns_dir(root) / KNOWLEDGE_FILE
     if not kn.is_file():
         return
-    txt = kn.read_text(encoding="utf-8")
-    new_txt = re.sub(
-        r"^> North Star Thesis:.*$",
-        lambda _m: f"> North Star Thesis: {thesis or 'TBD'}",
-        txt,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    new_txt = re.sub(
-        r"^> Current Phase Focus:.*$",
-        lambda _m: f"> Current Phase Focus: {current_phase or 'TBD'}",
-        new_txt,
-        count=1,
-        flags=re.MULTILINE,
-    )
+    txt = new_txt = kn.read_text(encoding="utf-8")
+    labels = _record_labels(root)
+    for key, value in (("thesis", thesis), ("phase", current_phase)):
+        # Older projects have only the English heading. New records keep a stable marker.
+        new_txt = re.sub(
+            rf"^> (?:.* <!-- cns:{key} -->|{re.escape(RECORD_LABELS[key])}:.*)$",
+            lambda _m: _knowledge_line(labels, key, value), new_txt, count=1, flags=re.MULTILINE,
+        )
     if new_txt != txt:
         _atomic_write_text(kn, new_txt)
 
 
-def _default_harness_notes_template(project_name: str) -> str:
-    return (
-        f"# Project Harness Notes — {project_name}\n\n"
-        "> Record recurring environment, data or tooling traps and their fixes. Job details live in the run ledger.\n\n"
-    )
+def _default_harness_notes_template(root: Path, project_name: str) -> str:
+    t = _record_labels(root)
+    return f"# {t['harness']} — {project_name}\n\n> {t['traps']}\n\n"
 
 
-def _default_now_manual_section() -> str:
-    return "## Handoff\nKeep only shared decisions or external work missing from the ledger here.\n\n"
+def _default_now_manual_section(root: Path) -> str:
+    t = _record_labels(root)
+    return f"## {t['handoff']}\n{t['manual']}\n\n"
 
 
 def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1277,6 +1312,7 @@ def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any
 
 def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "") -> str:
     data = _status(root, truth, focus)
+    t = _record_labels(root)
     project = data["project"]
     wandb_cfg = data["wandb"]
     primary_metric = project.get("primary_metric", "")
@@ -1293,20 +1329,20 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "")
     roadmap = project.get("roadmap") or []
 
     lines: list[str] = [
-        f"# CNS Research NOW — {project.get('name', root.name)}",
+        f"# {t['now']} — {project.get('name', root.name)}",
         "",
-        f"- **Updated (UTC)**: `{_utc_now()}`",
-        f"- **North Star Thesis**: {thesis}",
+        f"- **{t['updated']}**: `{_utc_now()}`",
+        f"- **{t['thesis']}**: {thesis}",
     ]
     if phase:
-        lines.append(f"- **Current Phase Focus**: {phase}")
+        lines.append(f"- **{t['phase']}**: {phase}")
     if phase_exit:
-        lines.append(f"- **Phase Exit Criterion**: {phase_exit}")
+        lines.append(f"- **{t['exit']}**: {phase_exit}")
     if non_goals:
-        lines.append(f"- **Out of Scope This Phase (Anti-Drift)**: {'; '.join(non_goals)}")
+        lines.append(f"- **{t['scope']}**: {'; '.join(non_goals)}")
     if roadmap:
         rm_str = " -> ".join(f"{item['name']}[{item.get('status', 'upcoming')}]" for item in roadmap)
-        lines.append(f"- **Phased Roadmap**: {rm_str}")
+        lines.append(f"- **{t['roadmap']}**: {rm_str}")
 
     wb_label = wandb_cfg.get("mode", "unconfigured")
     if wandb_cfg.get("project") and wandb_cfg.get("entity"):
@@ -1319,31 +1355,29 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "")
     env_cmd = project.get("env_cmd") or DEFAULT_ENV_CMD
     pool = data["active_snapshots"]
     lines.extend([
-        f"- **Metric**: `{primary_metric or 'unset'}` · eval `{data['eval_hash']}` · frozen {frozen} · baseline `{baseline}` · champion `{champion}`",
-        f"- **Env / Python**: `{env_cmd}` · WandB `{wb_label}`{wb_extra} · Git {_git_short_status(root)} · snapshots {pool['count']}/{pool['max']}",
-        "", "## Research tracks",
+        f"- **{t['metric']}**: `{primary_metric or 'unset'}` · {t['eval']} `{data['eval_hash']}` · {t['frozen']} {frozen} · {t['baseline']} `{baseline}` · {t['champion']} `{champion}`",
+        f"- **{t['env']}**: `{env_cmd}` · WandB `{wb_label}`{wb_extra} · Git {_git_short_status(root)} · {t['snapshots']} {pool['count']}/{pool['max']}",
+        "", f"## {t['tracks']}",
     ])
     jobs = {j["run_id"]: j for j in data["running_jobs"]}
     for name, info in data["track_summary"].items():
         study = f" · `{info['study']}`" if info.get("study") else ""
-        lines.append(f"\n### {name} · runs {info['runs']}{study}")
+        lines.append(f"\n### {name} · {t['runs']} {info['runs']}{study}")
         if info.get("note"):
             lines.append(f"- {info['note']} ({info['updated_at'][:10]})")
         if info.get("latest_hyp"):
-            lines.append(f"- Latest hypothesis · {info['latest_hyp']}")
+            lines.append(f"- {t['latest_hyp']} · {info['latest_hyp']}")
         if info.get("latest_graded"):
-            lines.append(f"- Latest graded run · {info['latest_graded']}")
+            lines.append(f"- {t['latest_graded']} · {info['latest_graded']}")
         if focus and info.get("latest_lesson"):
             item = info["latest_lesson"]
             lines.append(f"- {item['kind']} · {item['summary']} [{', '.join(item['evidence'])}]")
-        for key, label in [("running", "Running"), ("unknown", "Check host or PID"),
-                           ("exited", "Exited, reconcile"), ("pending", "Awaiting verdict"),
-                           ("uncited", "Review for knowledge")]:
+        for key in ("running", "unknown", "exited", "pending", "uncited"):
             ids = info[key]
             if not ids:
                 continue
             sample = ids if focus else ids[-2:]
-            lines.append(f"- {label} ({len(ids)}) · " + ("… " if len(ids) > len(sample) else "") + ", ".join(sample))
+            lines.append(f"- {t[key]} ({len(ids)}) · " + ("… " if len(ids) > len(sample) else "") + ", ".join(sample))
             if focus:
                 for rid in sample:
                     if rid in jobs:
@@ -1351,17 +1385,17 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "")
                         lines.append(f"  - {rid} · {j['state']} · {j['method_id']} · GPU {j['gpus']} · PID {j['pid']} · `{j['log_path']}`")
 
     if data["over_patched_alerts"]:
-        lines.append(f"- OVER-PATCHED · {', '.join(data['over_patched_alerts'])}. Isolate the mechanism before adding complexity.")
+        lines.append(f"- OVER-PATCHED · {', '.join(data['over_patched_alerts'])}. {t['patch']}")
     if data["scratch_files_count"] > SCRATCH_WARN_THRESHOLD:
-        lines.append(f"- Scratch Hygiene · {data['scratch_files_count']} probes. Check for reusable scripts before gc.")
+        lines.append(f"- {t['scratch']} · {data['scratch_files_count']} · {t['reuse']}")
     if focus:
         lines.extend(_progress_lines(data))
     else:
         groups = data["comparison_groups"]
         stalled = [g for g in groups if g["plateau"]["detected"]]
-        lines.extend(["", f"{data['datasets_count']} datasets · {data['methods_count']} registered methods · "
-                      f"{data['lessons_count']} lessons · comparison groups {len(groups)} · plateau alerts {len(stalled)}",
-                      "Use `status --track NAME` for jobs and comparisons, `where TEXT` for evidence and `query --track NAME` for runs."])
+        lines.extend(["", f"{data['datasets_count']} {t['datasets']} · {data['methods_count']} {t['methods']} · "
+                      f"{data['lessons_count']} {t['lessons']} · {t['groups']} {len(groups)} · {t['plateaus']} {len(stalled)}",
+                      t["lookup"]])
     return "\n".join(lines).replace(AUTO_NOW_END, "&lt;!-- cns:auto:end --&gt;")
 
 
@@ -1369,7 +1403,7 @@ def _sync_now_md(root: Path, truth: dict[str, Any]) -> None:
     now_path = _cns_dir(root) / NOW_FILE
     auto_body = _render_now_auto_section(root, truth)
     if not now_path.is_file():
-        content = f"{AUTO_NOW_START}\n{auto_body}\n{AUTO_NOW_END}\n\n{_default_now_manual_section()}"
+        content = f"{AUTO_NOW_START}\n{auto_body}\n{AUTO_NOW_END}\n\n{_default_now_manual_section(root)}"
         _atomic_write_text(now_path, content)
         return
     _upsert_managed_block(now_path, AUTO_NOW_START, AUTO_NOW_END, auto_body)
@@ -1506,6 +1540,7 @@ def _init_workspace(
         _atomic_write_text(
             kn,
             _default_knowledge_template(
+                root,
                 truth["project"]["name"],
                 truth["project"].get("thesis") or truth["project"].get("goal", ""),
                 truth["project"].get("current_phase", ""),
@@ -1520,7 +1555,7 @@ def _init_workspace(
 
     hn = cns / HARNESS_NOTES_FILE
     if not hn.is_file():
-        _atomic_write_text(hn, _default_harness_notes_template(truth["project"]["name"]))
+        _atomic_write_text(hn, _default_harness_notes_template(root, truth["project"]["name"]))
 
     scaffold_status = _create_scaffold(root) if scaffold else {}
     exclude_status = scaffold_status.get("gitignore", "") if scaffold else _sync_git_exclude(root, use_gitignore=False)
@@ -3627,6 +3662,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_render(args: argparse.Namespace) -> int:
+    if args.labels:
+        print(json.dumps(RECORD_LABELS, ensure_ascii=False, indent=2))
+        return 0
     root = _resolve_root(args.root)
     with _workspace_lock(root):
         truth = _load_truth(root)
@@ -4517,6 +4555,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_verify)
 
     sp = sub.add_parser("render", help="Re-render .cns/NOW.md auto section and sync .rgignore.")
+    sp.add_argument("--labels", action="store_true", help="Print the .cns/labels.json template without writing files.")
     sp.set_defaults(func=cmd_render)
 
     sp = sub.add_parser("export-figure", help="Export verified run summary, Source_Data/INDEX.csv, and provenance for cns-results-figure-skill.")
