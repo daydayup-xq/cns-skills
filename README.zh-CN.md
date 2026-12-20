@@ -239,17 +239,13 @@ Use $cns-figure-skill to design a NeurIPS/ICML conference Figure 1 (170 mm width
 
 ---
 
-### 三、多方案探索门控与自然原色纯矢量案例（Mode 1）
+### 三、V3 科学插画板与自然原色纯矢量案例（Mode 1）
 
-额外 3 组 `gemini-helium-high` 实测案例，重点验证**未锁色多方案探索门控**、**AI 原创色板**与**主体自然原色**（人体解剖器官、金属催化剂）——零瞎编数据。
+额外 3 组 `gemini-helium-high` 实测案例，重点验证 **AI 原创色板**、**V3 科学插画板**与**主体自然原色**（人体解剖器官、金属催化剂）——零瞎编数据。
 
-#### 10. 多方案探索门控 → V3 地球临界点级联板（*Science*，180 mm · `gemini-helium-high` + `image-generator` 局部元素）
+#### 10. 地球与气候 — 全球海洋–大气–冰冻圈临界点级联（*Science*，180 mm · V3 科学插画板、AI 原创 `boreal_canopy` · `gemini-helium-high` + `image-generator` 局部元素）
 
-探索阶段 `figures_final/palette.json` 保持**未锁定**，仅在作者明确拍板后锁定选定方案（从 `cobalt_flame` V1 与 AI 原创 `boreal_canopy` V3 中选定后者）。
-
-| 双方案预览对比板 — V1 技术线稿（`cobalt_flame`） vs. V3 科学插画板（AI 原创 `boreal_canopy`） | 确认定稿 V3 主图（*Science*，180 mm · 锁定 `boreal_canopy`） |
-| :---: | :---: |
-| ![地球临界点双方案对比板](./examples/fig1_showcase/10_earth_tipping_contact_sheet.png) | ![地球临界点定稿 V3 主图](./examples/fig1_showcase/10_earth_tipping_v3_ours.png) |
+![地球临界点定稿 V3 主图](./examples/fig1_showcase/10_earth_tipping_v3_ours.png)
 
 #### 11–12. 主体自然原色纯矢量科学插画板（`gemini-helium-high`，零位图）
 

@@ -239,17 +239,13 @@ Use $cns-figure-skill to design a NeurIPS/ICML conference Figure 1 (170 mm width
 
 ---
 
-### Part C — Multi-Variant Exploration & Subject-Native Natural Color (Mode 1)
+### Part C — Illustrated V3 Plate & Subject-Native Natural Color (Mode 1)
 
-Three additional `gemini-helium-high` benchmarks exercising the **unlocked multi-variant exploration gate**, **AI-original palettes**, and **subject-intrinsic natural colors** (anatomical organs, metallic catalysts) in pure vector SVG or V3 illustrated plates — zero fabricated data.
+Three additional `gemini-helium-high` benchmarks exercising **AI-original palettes**, **V3 illustrated scientific plates**, and **subject-intrinsic natural colors** (anatomical organs, metallic catalysts) in pure vector SVG — zero fabricated data.
 
-#### 10. Multi-Variant Exploration Gate → V3 Earth Tipping Cascade (*Science*, 180 mm · `gemini-helium-high` + `image-generator` motifs)
+#### 10. Earth & Climate — Global Ocean–Atmosphere–Cryosphere Tipping Cascade (*Science*, 180 mm · V3 Illustrated Plate, AI-original `boreal_canopy`, `gemini-helium-high` + `image-generator` motifs)
 
-`figures_final/palette.json` stays **unlocked** during concept exploration and locks only after explicit author selection (`boreal_canopy` selected over `cobalt_flame` V1).
-
-| 2-Variant Contact Sheet — V1 Technical Linework (`cobalt_flame`) vs. V3 Illustrated Plate (AI-original `boreal_canopy`) | Confirmed Final V3 Plate (*Science*, 180 mm · locked `boreal_canopy`) |
-| :---: | :---: |
-| ![Earth Tipping Cascade Contact Sheet](./examples/fig1_showcase/10_earth_tipping_contact_sheet.png) | ![Earth Tipping Cascade Final V3 Plate](./examples/fig1_showcase/10_earth_tipping_v3_ours.png) |
+![Earth Tipping Cascade Final V3 Plate](./examples/fig1_showcase/10_earth_tipping_v3_ours.png)
 
 #### 11–12. Subject-Intrinsic Natural-Color Pure-Vector Plates (`gemini-helium-high`, zero raster)
 
