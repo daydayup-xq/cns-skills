@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="./assets/banner_en.png" alt="CNS Skills — Four lean skills that keep frontier models honest across the full scientific pipeline" width="100%" />
+<img src="./assets/banner_en.png" alt="CNS Skills — Lightweight precision skills for frontier research agents" width="100%" />
 
 <br />
 
-**Four lean skills that keep frontier models honest across the full scientific pipeline — from long-horizon experiment loops, to journal-grade figures, to flagship manuscripts.**
+**Lightweight precision skills for frontier research agents — zero ceremony, from experiments to publication.**
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 

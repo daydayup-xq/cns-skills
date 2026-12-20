@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="./assets/banner_zh.png" alt="CNS Skills — 让前沿模型在完整科研链路上保持诚实" width="100%" />
+<img src="./assets/banner_zh.png" alt="CNS Skills — 面向前沿 AI 的轻量科研技能套件" width="100%" />
 
 <br />
 
-**四套克制的技能，让前沿模型在完整科研链路上保持诚实——从长程实验循环，到正刊级制图，再到旗舰论文写作。**
+**面向前沿 AI 的轻量科研技能套件——不绑架工作流，只补齐实验、制图与写作的关键短板。**
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 
