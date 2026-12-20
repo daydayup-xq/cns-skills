@@ -4,7 +4,7 @@
 
 A lean meta-skill for **Regularized Recursive Self-Improvement (Harness RSI)**, active pruning of obsolete or low-value modules, and scrubbed, evidence-backed upstream GitHub reporting—grounded in Google Research's *RRSI*, Anthropic's harness simplification discipline, and *Darwin Skill*'s tie-to-shorter behavioral ratchet.
 
-Works across `cns-research-skill`, `cns-results-figure-skill`, `cns-writing-skill`, or any third-party local agent skill, on **Python 3.9+ standard library only**.
+Works across `cns-research-skill`, `cns-figure-skill`, `cns-writing-skill`, or any third-party local agent skill, on **Python 3.9+ standard library only**.
 
 Full agent instructions live in [`SKILL.md`](./SKILL.md) and [`references/`](./references/).
 

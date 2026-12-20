@@ -4,7 +4,7 @@ All scripts, documentation, templates, and prompts in `cns-skills` are licensed 
 
 ## Bundled Fonts: URW++ Nimbus Sans (`NimbusSans-*.otf`)
 
-- **Path**: `skills/cns-results-figure-skill/assets/fonts/`
+- **Path**: `skills/cns-figure-skill/assets/fonts/`
   - `NimbusSans-Regular.otf`
   - `NimbusSans-Bold.otf`
   - `NimbusSans-Italic.otf`

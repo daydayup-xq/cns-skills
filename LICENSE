@@ -121,7 +121,7 @@ the maintainer to discuss terms.
 
 ## Note on Third-Party Assets
 
-Bundled font files in `skills/cns-results-figure-skill/assets/fonts/`
+Bundled font files in `skills/cns-figure-skill/assets/fonts/`
 (`NimbusSans-*.otf`) are distributed by URW++ under GNU AGPL v3.0
 with the Font Embedding Exception, and are **not** relicensed by
 the terms above. See `THIRD_PARTY.md` and `assets/fonts/LICENSE`.

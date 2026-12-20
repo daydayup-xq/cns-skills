@@ -3785,7 +3785,7 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
                 row[metric_col_map[mk]] = val
             writer.writerow(row)
 
-    # Emit INDEX.csv compatible with cns-results-figure-skill's Source_Data/INDEX.csv convention
+    # Emit INDEX.csv compatible with cns-figure-skill's Source_Data/INDEX.csv convention
     idx_path = src_dir / "INDEX.csv"
     with idx_path.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=["panel", "file", "columns", "description"])
@@ -3811,7 +3811,7 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
         f"- Selected Runs ({len(selected)}): {', '.join(r['run_id'] for r in selected) or 'none'}",
         "",
         "## Source Data",
-        "- `Source_Data/INDEX.csv` — canonical index compatible with `cns-results-figure-skill`.",
+        "- `Source_Data/INDEX.csv` — canonical index compatible with `cns-figure-skill`.",
         "- `Source_Data/experiment_summary.csv` — verified run-level table directly traced to `.cns/runs/<run_id>/metrics.json`.",
         "",
         "## Registered Datasets",
@@ -3845,7 +3845,7 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     story_lines = [
         f"# Experiment Handoff for CNS Results Figure — {truth['project'].get('name', root.name)}",
         "",
-        "Feed `Source_Data/experiment_summary.csv`, `PROVENANCE.md`, and the distilled findings below directly into `cns-results-figure-skill`.",
+        "Feed `Source_Data/experiment_summary.csv`, `PROVENANCE.md`, and the distilled findings below directly into `cns-figure-skill`.",
         "",
         kn_text.strip(),
     ]
@@ -4573,7 +4573,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--labels", action="store_true", help="Print the .cns/labels.json template without writing files.")
     sp.set_defaults(func=cmd_render)
 
-    sp = sub.add_parser("export-figure", help="Export verified run summary, Source_Data/INDEX.csv, and provenance for cns-results-figure-skill.")
+    sp = sub.add_parser("export-figure", help="Export verified run summary, Source_Data/INDEX.csv, and provenance for cns-figure-skill.")
     sp.add_argument("--runs", default="", help="Comma-separated run IDs (defaults to all non-bad active runs).")
     sp.add_argument("--tier", default="", help="Optional comma-separated tier filter (e.g. L2 or L1,L2).")
     sp.add_argument("--verdict", default="", help="Optional comma-separated verdict filter (e.g. good).")

@@ -73,7 +73,7 @@ Ablation is **not** a passive appendix table—it is the mechanism that turns a 
 
 ---
 
-## 5. Seamless Handoff to `cns-results-figure-skill`
+## 5. Seamless Handoff to `cns-figure-skill`
 
 When a phase or study reaches verified `L2` results ready for plotting:
 1. Run `python3 <skill_dir>/scripts/cns_lab.py verify` and ensure `VERIFY PASS`.
@@ -81,4 +81,4 @@ When a phase or study reaches verified `L2` results ready for plotting:
    ```bash
    python3 <skill_dir>/scripts/cns_lab.py export-figure --tier L2 --verdict good --out figures_handoff
    ```
-3. This emits `figures_handoff/Source_Data/INDEX.csv`, `Source_Data/experiment_summary.csv`, `PROVENANCE.md`, and `EXPERIMENT_STORY_HANDOFF.md`—ready to feed directly into `cns-results-figure-skill` without hunting through raw logs.
+3. This emits `figures_handoff/Source_Data/INDEX.csv`, `Source_Data/experiment_summary.csv`, `PROVENANCE.md`, and `EXPERIMENT_STORY_HANDOFF.md`—ready to feed directly into `cns-figure-skill` without hunting through raw logs.

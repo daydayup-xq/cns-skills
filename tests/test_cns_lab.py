@@ -16,7 +16,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIR = REPO_ROOT / "skills" / "cns-research-skill" / "scripts"
-FIG_SCRIPT_DIR = REPO_ROOT / "skills" / "cns-results-figure-skill" / "scripts"
+FIG_SCRIPT_DIR = REPO_ROOT / "skills" / "cns-figure-skill" / "scripts"
 sys.path.insert(0, str(SCRIPT_DIR))
 import cns_lab  # noqa: E402
 

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 SKILLS_DIR = ROOT / "skills"
 EXPECTED_FILE_COUNTS = {
     "cns-research-skill": 8,
-    "cns-results-figure-skill": 16,
+    "cns-figure-skill": 18,
     "cns-writing-skill": 7,
     "cns-evolve-skill": 6,
 }

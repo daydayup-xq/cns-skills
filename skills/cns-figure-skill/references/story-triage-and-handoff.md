@@ -5,7 +5,7 @@
 Do **NOT** burden the user with unnecessary questionnaires when they already know what figure they want:
 
 - **Default Direct Mode** *(User specifies Fig X / experiment / layout target)*: Skip triage immediately, pick the single highest-impact composition aligned with the figure's claim, plot directly into `figures_final/FigX/`, and report the verified result.
-- **4-Bucket Evidence Triage** *(Trigger ONLY when the user presents unsorted experiments, asks what story to build, or asks how to organize a full paper's figures)*: Sort every available result ruthlessly into four buckets and save `figures_final/STORY_OUTLINE.md`:
+- **4-Bucket Evidence Triage** *(Trigger ONLY when the user presents unsorted experiments, asks what story to build, or asks how to organize a full paper's figures)*: Sort every available result ruthlessly into four buckets, save `figures_final/STORY_OUTLINE.md`, and **pause for author sign-off on `STORY_OUTLINE.md` and any Gap/Killer-Experiment alerts before rendering figures** (unless the user explicitly asked to plan and plot in one pass):
 
 | Bucket | Role | Admission Criterion |
 |---|---|---|
@@ -19,14 +19,16 @@ Do **NOT** burden the user with unnecessary questionnaires when they already kno
 ```markdown
 # Working Manuscript Story Spine
 
-- **Target Venue**: <Nature / Cell / Science>
+- **Target Venue**: <Nature / Cell / Science / Top Conference>
 - **Governing Arc (2-4 sentences)**: <How Fig. 1 -> Fig. N builds one coherent discovery>
 - **Visual Center of Gravity**: <e.g., Setup & Calibration ~30% (Fig. 1-2) vs Core Discovery, Mechanism & Validation ~70% (Fig. 3-5)>
 
-| Figure | Core Question | Hero Claim / Anchor Panel | Extended Data Scope | Claim Boundary / Guardrail | Status |
-|---|---|---|---|---|---|
-| Fig. 1 | ... | ... | ... | ... | Supported |
+| Figure | Core Question | Width (`82-89 / 120 / 170-183 mm`) | Primary Visual Form (Non-Recurring) | Hero Claim / Anchor Panel | Extended Data Scope | Claim Boundary / Guardrail | Status |
+|---|---|---|---|---|---|---|---|
+| Fig. 1 | ... | 183 mm | Conceptual / mechanism overview | ... | ... | ... | Supported |
 ```
+
+**Whole-Paper Visual Rhythm Rule**: Plan chart forms and column widths across `Fig. 1–N` together so consecutive main figures do not recycle the exact same bar/heatmap/boxplot grid, and alternate single-column (`82–89 mm`), 1.5-column (`114–120 mm`), and full-width (`170–183 mm`) displays where evidence weight warrants it.
 
 ---
 

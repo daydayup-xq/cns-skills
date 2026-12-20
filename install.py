@@ -13,11 +13,15 @@ ROOT = Path(__file__).resolve().parent
 SKILLS_SRC = ROOT / "skills"
 
 SKILL_ALIASES: dict[str, tuple[str, ...]] = {
-    "all": ("cns-research-skill", "cns-results-figure-skill", "cns-writing-skill", "cns-evolve-skill"),
+    "all": ("cns-research-skill", "cns-figure-skill", "cns-writing-skill", "cns-evolve-skill"),
     "research": ("cns-research-skill",),
-    "figure": ("cns-results-figure-skill",),
+    "figure": ("cns-figure-skill",),
     "writing": ("cns-writing-skill",),
     "evolve": ("cns-evolve-skill",),
+}
+
+LEGACY_RENAMES: dict[str, tuple[str, ...]] = {
+    "cns-figure-skill": ("cns-results-figure-skill",),
 }
 
 
@@ -82,6 +86,14 @@ def install_skills(
     for dest_root in destinations:
         for name in skill_names:
             dst = dest_root / name
+            for legacy_name in LEGACY_RENAMES.get(name, ()):
+                legacy_dst = dest_root / legacy_name
+                if legacy_dst.exists() or legacy_dst.is_symlink():
+                    if legacy_dst.is_symlink() or legacy_dst.is_file():
+                        legacy_dst.unlink()
+                    else:
+                        shutil.rmtree(legacy_dst)
+                    actions.append(("removed", legacy_dst, 0))
             if uninstall:
                 if dst.exists() or dst.is_symlink():
                     if dst.is_symlink() or dst.is_file():

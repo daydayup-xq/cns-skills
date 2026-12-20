@@ -36,7 +36,7 @@ class TestCnsEvolve(unittest.TestCase):
             names = {r["skill"] for r in data["reports"]}
             self.assertEqual(
                 names,
-                {"cns-research-skill", "cns-results-figure-skill", "cns-writing-skill", "cns-evolve-skill"},
+                {"cns-research-skill", "cns-figure-skill", "cns-writing-skill", "cns-evolve-skill"},
             )
 
     def test_check_yaml_multiline_comments_empty_frontmatter_links_and_leaks(self) -> None:

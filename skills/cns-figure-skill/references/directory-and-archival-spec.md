@@ -12,21 +12,25 @@ Never scatter updated figures across ad-hoc `v2/`, `final_new/`, or dated output
 │   ├── DATA_RESOURCES.md                # Optional: released atlas/dataset specs for handoff
 │   ├── Main_Figures_All.pdf             # Auto-merged multi-page Main PDF
 │   ├── Extended_Data_All.pdf            # Auto-merged multi-page Extended Data PDF
-│   ├── Fig1/
+│   ├── Fig1/                            # Mode 1 conceptual / overview figure
 │   │   ├── Main.pdf                     # Vector publication deliverable (audit clean)
-│   │   ├── Main.svg                     # Editable vector source (svg.fonttype='none')
+│   │   ├── Main.svg                     # Editable vector source
 │   │   ├── Main.png                     # 300 DPI quick-inspect raster preview
+│   │   ├── Fig1_source.html             # Wrapped print HTML/SVG source
+│   │   ├── build_fig1.py                # Reproducible builder script
+│   │   ├── Fig1_editable.pptx           # Optional: 1:1 native PPTX replication (on request)
+│   │   ├── concepts/                    # Gallery refs, icon sheets & exploratory drafts
 │   │   ├── README.md                    # Standardized 4-section writer handoff summary
-│   │   ├── FIGURE_LEGENDS.md            # Telegraphic caption (80-280w): n, SD/SEM/CI, stats
-│   │   ├── Extended_Data/
-│   │   │   ├── ED01_controls.pdf
-│   │   │   ├── ED01_controls.svg
-│   │   │   └── ED01_controls.png
-│   │   └── Source_Data/
-│   │       ├── INDEX.csv                # Maps panel -> CSV file -> columns -> description
-│   │       ├── fig1_a_summary.csv
-│   │       └── ...
-│   └── Fig2/ ...
+│   │   └── FIGURE_LEGENDS.md            # Telegraphic caption (80-280w)
+│   └── Fig2/                            # Mode 2 quantitative results figure
+│       ├── Main.{pdf,svg,png}
+│       ├── README.md
+│       ├── FIGURE_LEGENDS.md            # Telegraphic caption (80-280w): n, SD/SEM/CI, stats
+│       ├── Extended_Data/
+│       │   └── ED01_controls.{pdf,svg,png}
+│       └── Source_Data/
+│           ├── INDEX.csv                # Maps panel -> CSV file -> columns -> description
+│           └── fig2_a_summary.csv
 └── archive/
     └── figures_superseded/
         └── <YYYYMMDD>_Fig1_<tag>/       # Archived superseded structural versions
@@ -74,7 +78,7 @@ verify_untouched_figures("figures_final", snap)
 ```
 
 ### Cleanup & On-Demand AI Handoff Packaging
-- Delete scratch scripts, intermediate test PNGs, `*_draft*`, `*_old*`, `*_v[0-9]*`, and `*.tmp` files from `figures_final/` immediately after rendering verified outputs.
+- Delete scratch scripts, intermediate test PNGs, `*_draft*`, `*_old*`, `*_v[0-9]*`, and `*.tmp` files from `figures_final/` immediately after rendering verified outputs (`Fig1/concepts/` is preserved by `cleanup_scratch_files()` and excluded from `build_ai_handoff_package()`).
 - Use `archive/figures_superseded/<YYYYMMDD>_FigX_<tag>/` only for structurally superseded figure milestones worth keeping recoverable—never as a parallel live output directory.
 - Keep every `FigX/README.md` current in standardized 4-section format (`format_fig_readme`). When (and only when) the user asks to package deliverables for a local/downstream writing AI, call `build_ai_handoff_package("figures_final", out_dir, zip_out=...)` to emit a lightweight self-contained bundle with `00_START_HERE_AI_GUIDE.md`, `01_OVERALL_STORY_AND_PLAN.md`, and optional `02_DATA_RESOURCES.md`.
 
@@ -90,7 +94,8 @@ library(patchwork)
 library(svglite)
 
 theme_cns <- function(base_size = 6.5) {
-  theme_classic(base_size = base_size, base_family = "Helvetica") +
+  # On headless Linux, register bundled Nimbus Sans via sysfonts::font_add() / showtext
+  theme_classic(base_size = base_size, base_family = "Nimbus Sans") +
     theme(
       axis.line = element_line(linewidth = 0.30, colour = "#303A40"),
       axis.ticks = element_line(linewidth = 0.25, colour = "#303A40"),
@@ -103,9 +108,10 @@ theme_cns <- function(base_size = 6.5) {
     )
 }
 
-# Exact Nature double-column width in mm: never crop or rescale dynamically
-ggsave("figures_final/Fig1/Main.pdf", plot = final_patchwork,
-       device = cairo_pdf, width = 183, height = 140, units = "mm")
-svglite("figures_final/Fig1/Main.svg", width = 183 / 25.4, height = 140 / 25.4)
+# Exact target width in mm (e.g. W_MM = 183 Nature, 174 Cell, 180 Science, 170 Conference)
+W_MM <- 183; H_MM <- 140
+ggsave("figures_final/Fig2/Main.pdf", plot = final_patchwork,
+       device = cairo_pdf, width = W_MM, height = H_MM, units = "mm")
+svglite("figures_final/Fig2/Main.svg", width = W_MM / 25.4, height = H_MM / 25.4)
 print(final_patchwork); dev.off()
 ```

@@ -20,6 +20,7 @@ import json
 import re
 import shutil
 import zipfile
+from collections import deque
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -29,6 +30,7 @@ import numpy as np
 from matplotlib import font_manager
 from matplotlib.colors import LinearSegmentedColormap, to_hex, to_rgb
 from matplotlib.lines import Line2D
+from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle
 from matplotlib.text import Text
 from PIL import Image
@@ -37,11 +39,16 @@ from PIL import Image
 def _get_fitz() -> Any | None:
     """Import PyMuPDF lazily so core plotting works cleanly even if pymupdf is absent."""
     try:
-        import fitz  # type: ignore
+        import pymupdf as fitz  # type: ignore
 
         return fitz
     except ImportError:
-        return None
+        try:
+            import fitz  # type: ignore
+
+            return fitz
+        except ImportError:
+            return None
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 FONT_DIR = SKILL_DIR / "assets" / "fonts"
@@ -731,13 +738,19 @@ def crop_white_bg_icon(
     threshold: int = 244,
     pad_px: int = 4,
     out_path: str | Path | None = None,
+    remove_bg: bool = True,
+    feather_low: int = 222,
 ) -> tuple[np.ndarray, tuple[int, int, int, int]]:
     """
     Trim near-white margins from a text-free `#FFFFFF` generated icon/logo PNG
     and return `(cropped_rgba_array, (x0, y0, x1, y1))`.
+
+    When ``remove_bg=True`` (default), exterior near-white background connected to the
+    border is flood-filled to transparent with soft alpha feathering while interior
+    white highlights inside the icon remain opaque.
     """
     img = Image.open(image_path).convert("RGBA")
-    arr = np.asarray(img)
+    arr = np.asarray(img).copy()
     rgb = arr[..., :3]
     alpha = arr[..., 3]
     non_bg = (alpha > 10) & ((rgb < threshold).any(axis=-1))
@@ -751,10 +764,89 @@ def crop_white_bg_icon(
         x1 = min(arr.shape[1], int(xs.max()) + 1 + pad_px)
         y1 = min(arr.shape[0], int(ys.max()) + 1 + pad_px)
         bbox = (x0, y0, x1, y1)
-        cropped = arr[y0:y1, x0:x1]
+        cropped = arr[y0:y1, x0:x1].copy()
+
+    if remove_bg and cropped.size > 0:
+        h, w = cropped.shape[:2]
+        c_rgb = cropped[..., :3].astype(np.int16)
+        min_ch = c_rgb.min(axis=-1)
+        near_white = (min_ch >= feather_low) & ((c_rgb.max(axis=-1) - min_ch) <= 22)
+        bg = np.zeros((h, w), dtype=bool)
+        q: deque[tuple[int, int]] = deque()
+        for x in range(w):
+            for y in (0, h - 1):
+                if near_white[y, x] and not bg[y, x]:
+                    bg[y, x] = True
+                    q.append((y, x))
+        for y in range(h):
+            for x in (0, w - 1):
+                if near_white[y, x] and not bg[y, x]:
+                    bg[y, x] = True
+                    q.append((y, x))
+        while q:
+            cy, cx = q.popleft()
+            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                if 0 <= ny < h and 0 <= nx < w and near_white[ny, nx] and not bg[ny, nx]:
+                    bg[ny, nx] = True
+                    q.append((ny, nx))
+        a = cropped[..., 3].astype(np.float32)
+        pure_bg = bg & (min_ch >= threshold)
+        a[pure_bg] = 0.0
+        soft_edge = bg & (~pure_bg)
+        if np.any(soft_edge):
+            denom = max(float(threshold - feather_low), 1.0)
+            frac = np.clip((float(threshold) - min_ch[soft_edge].astype(np.float32)) / denom, 0.0, 1.0)
+            a[soft_edge] = np.minimum(a[soft_edge], frac * 255.0)
+        cropped[..., 3] = np.clip(np.round(a), 0, 255).astype(np.uint8)
+
     if out_path is not None:
         Image.fromarray(cropped).save(out_path)
     return cropped, bbox
+
+
+def add_rgba_icon(
+    ax: mpl.axes.Axes,
+    image_or_path: str | Path | Image.Image | np.ndarray,
+    xy: tuple[float, float],
+    width_mm: float = 5.5,
+    xycoords: str | Any = "data",
+    box_alignment: tuple[float, float] = (0.5, 0.5),
+    max_dpi: int = 450,
+    zorder: float = 6.0,
+) -> AnnotationBbox:
+    """Place a transparent RGBA semantic icon (species, organ, modality, assay) at exact ``width_mm``."""
+    if isinstance(image_or_path, (str, Path)):
+        im = Image.open(image_or_path).convert("RGBA")
+    elif isinstance(image_or_path, Image.Image):
+        im = image_or_path.convert("RGBA")
+    else:
+        arr = np.asarray(image_or_path)
+        if np.issubdtype(arr.dtype, np.floating):
+            arr = np.clip(arr * (255.0 if arr.max() <= 1.0 else 1.0), 0, 255).astype(np.uint8)
+        im = Image.fromarray(arr).convert("RGBA")
+
+    src_w, src_h = im.size
+    target_px = max(32, int(round((float(width_mm) / 25.4) * max_dpi)))
+    if src_w > int(target_px * 1.4):
+        new_h = max(16, int(round(src_h * (target_px / float(src_w)))))
+        resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
+        im = im.resize((target_px, new_h), resampling)
+
+    arr_out = np.asarray(im)
+    zoom = (float(width_mm) * 72.0 / 25.4) / max(float(arr_out.shape[1]), 1.0)
+    oi = OffsetImage(arr_out, zoom=zoom)
+    ab = AnnotationBbox(
+        oi,
+        xy,
+        xycoords=xycoords,
+        box_alignment=box_alignment,
+        frameon=False,
+        pad=0.0,
+        zorder=zorder,
+    )
+    ab.set_clip_on(False)
+    ax.add_artist(ab)
+    return ab
 
 
 def embed_raster_plate(
@@ -1312,9 +1404,9 @@ def _audit_single_legend_block(
         warnings.append(f"Legend is brief ({word_count} words < {min_words}); ensure panels and abbreviations are self-contained.")
     elif word_count > max_words:
         warnings.append(f"Legend is verbose ({word_count} words > {max_words}); move detailed protocol or prose to README/Methods.")
-    if not has_sample_size:
+    if not has_sample_size and not descriptive_only:
         warnings.append("No explicit sample-size cue detected (e.g., n = ..., samples, replicates, trials, devices).")
-    if not has_dispersion:
+    if not has_dispersion and not descriptive_only:
         warnings.append("No dispersion / center-and-spread cue detected (e.g., mean +/- SD, SEM, 95% CI, IQR/boxplot).")
     if not has_stat_test and not is_descriptive:
         warnings.append("No statistical test / P-value cue detected (e.g., two-sided Wilcoxon test, P < 0.05, FDR).")
@@ -1348,6 +1440,17 @@ def check_legend_completeness(
         re.MULTILINE | re.IGNORECASE,
     )
     matches = list(heading_re.finditer(text))
+    # Ignore a bare H1 document title (e.g. "# Figure Legends") when figure-level blocks follow
+    if len(matches) >= 2:
+        filtered = []
+        for idx, m in enumerate(matches):
+            nxt = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+            body_words = re.findall(r"[A-Za-z0-9]+", text[m.end() : nxt])
+            if m.group(1).startswith("# ") and not body_words:
+                continue
+            filtered.append(m)
+        if filtered:
+            matches = filtered
     if len(matches) <= 1:
         single = _audit_single_legend_block("Legend", text, min_words, max_words, descriptive_only)
         return {

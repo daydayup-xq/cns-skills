@@ -1,0 +1,8 @@
+interface:
+  display_name: "CNS Figure Suite"
+  short_description: "Unified CNS & top-conference figure skill: Mode 1 Fig. 1 schematics (with editable PPTX) and Mode 2 data-driven results figures"
+  brand_color: "#2F6B99"
+  default_prompt: "Use $cns-figure-skill to design a publication-grade Fig. 1 overview/architecture (Mode 1) or plot a verified CNS results figure bundle (Mode 2)."
+
+policy:
+  allow_implicit_invocation: true

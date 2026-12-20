@@ -38,7 +38,7 @@ class TestPackagingAndPurity(unittest.TestCase):
     def test_skill_frontmatter_contract(self) -> None:
         for skill_dir in (
             REPO_ROOT / "skills" / "cns-research-skill",
-            REPO_ROOT / "skills" / "cns-results-figure-skill",
+            REPO_ROOT / "skills" / "cns-figure-skill",
             REPO_ROOT / "skills" / "cns-writing-skill",
             REPO_ROOT / "skills" / "cns-evolve-skill",
         ):
@@ -107,23 +107,29 @@ class TestPackagingAndPurity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp) / "project"
             ws.mkdir()
+            legacy_dir = ws / ".agents" / "skills" / "cns-results-figure-skill"
+            legacy_dir.mkdir(parents=True)
+            (legacy_dir / "SKILL.md").write_text("legacy", encoding="utf-8")
+
             installed = pkg_install.install_skills(skill_choice="all", workspace=ws, uninstall=False)
-            self.assertEqual(len(installed), 4)
+            self.assertEqual(sum(1 for a, _, _ in installed if a == "installed"), 4)
+            self.assertFalse(legacy_dir.exists())
             self.assertTrue((ws / ".agents" / "skills" / "cns-research-skill" / "SKILL.md").is_file())
-            self.assertTrue((ws / ".agents" / "skills" / "cns-results-figure-skill" / "SKILL.md").is_file())
+            self.assertTrue((ws / ".agents" / "skills" / "cns-figure-skill" / "SKILL.md").is_file())
             self.assertTrue((ws / ".agents" / "skills" / "cns-writing-skill" / "SKILL.md").is_file())
             self.assertTrue((ws / ".agents" / "skills" / "cns-evolve-skill" / "SKILL.md").is_file())
 
             removed = pkg_install.install_skills(skill_choice="all", workspace=ws, uninstall=True)
             self.assertEqual(len(removed), 4)
             self.assertFalse((ws / ".agents" / "skills" / "cns-research-skill").exists())
+            self.assertFalse((ws / ".agents" / "skills" / "cns-figure-skill").exists())
             self.assertFalse((ws / ".agents" / "skills" / "cns-evolve-skill").exists())
 
     def test_deterministic_release_build(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             dist = Path(tmp) / "dist"
             built = pkg_build.build_release(dist_dir=dist, verify_counts=True)
-            for key in ("cns-research-skill", "cns-results-figure-skill", "cns-writing-skill", "cns-evolve-skill"):
+            for key in ("cns-research-skill", "cns-figure-skill", "cns-writing-skill", "cns-evolve-skill"):
                 zp = built[key]
                 self.assertTrue(zp.is_file())
                 with zipfile.ZipFile(zp, "r") as zf:

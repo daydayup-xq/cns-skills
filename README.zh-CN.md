@@ -11,6 +11,14 @@
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
 [![支持代理](https://img.shields.io/badge/Agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20Cursor-2A8C6E.svg)](#快速开始)
 
+<br />
+
+<a href="#figure-1-实际出图效果展示cns-figure-skill-mode-1">
+  <img src="./examples/fig1_showcase/hero_banner.png" alt="CNS Figure Skill 跨学科 Figure 1 实测效果" width="100%" />
+</a>
+
+<sub><code>cns-figure-skill</code> 零上下文一次生成的跨学科 Figure 1 实测效果（分子生物学 <em>Nature</em> · 地球科学 <em>Science</em> · 大模型架构 <em>NeurIPS</em> · 扩散语言模型 <em>ICLR</em>）——严格物理栏宽、零瞎编数据、矢量 PDF/SVG/PNG 与静默无损 PPTX。<a href="#figure-1-实际出图效果展示cns-figure-skill-mode-1"><strong>查看下方全部 9 组原图左右对比与提示词 ↓</strong></a></sub>
+
 </div>
 
 > **Beta 阶段。** 四套技能均处于 pre-1.0 的持续加固期，接口、CLI 参数与文件布局仍可能随版本变化。如需用于生产环境，请固定 commit 或 tag。
@@ -41,7 +49,7 @@
 真实科研从来不是线性流水线。当你明确知道要哪张图、或只想把某一段话收紧，Skill 会直接上手，不弹问卷、不走仪式。只有当你面对一堆零散实验、准备重大转向、或要从零搭建论文时，结构才出现——而且只为真正需要它的地方服务。
 
 ### 2. 磁盘才是真源，而不是聊天窗口
-实验在算力服务器上跨 Session、跨 Agent 推进，图表与论文稍后在本地完成。每套 Skill 都能 100% 独立使用，并各自把一小份持久产物写到磁盘：`cns-research-skill` 将核验过的 `Source_Data/` 与溯源交给 `cns-results-figure-skill`，后者再沉淀 4 段式 `FigX/README.md` 交给 `cns-writing-skill`。连续性可以跨越上下文清空、模型切换与不同 Agent，而且不强制任何交接仪式。
+实验在算力服务器上跨 Session、跨 Agent 推进，图表与论文稍后在本地完成。每套 Skill 都能 100% 独立使用，并各自把一小份持久产物写到磁盘：`cns-research-skill` 将核验过的 `Source_Data/` 与溯源交给 `cns-figure-skill`，后者再沉淀 4 段式 `FigX/README.md` 交给 `cns-writing-skill`。连续性可以跨越上下文清空、模型切换与不同 Agent，而且不强制任何交接仪式。
 
 ### 3. 机器薄弱处上约束，模型强大处给自由
 死板的模板只会削弱强模型，换个领域就失效。这些 Skill 是精准补丁，不是教程：发散、实验设计与行文交给模型，而真源索引、冻结评测哈希、复杂度红线、物理排版尺寸、字体嵌入、引用完整性与数值可追溯性，则交给确定性工具兜底。
@@ -57,7 +65,7 @@
 ## 架构
 
 ```
- cns-research-skill            cns-results-figure-skill            cns-writing-skill
+ cns-research-skill            cns-figure-skill            cns-writing-skill
  ──────────────────            ────────────────────────            ─────────────────
  实验、谱系、真源       ──▶    图表、Source_Data/          ──▶     论文、引用、活蓝图
  .cns/ 状态与快照              FigX/README.md 交接说明
@@ -77,7 +85,7 @@
 | Skill | 职责 | 状态 |
 |---|---|---|
 | **`cns-research-skill`** | 面向长程 AI/ML 实验的研究 Harness：白名单真源索引（`.cns/TRUTH_MAP.json` + `.rgignore`）、`src/`+`base_src/`+`scratch/` 防堆积布局、默认 `uv` 环境、北极星主旨与阶段重心、杂乱老项目接管、反叠 Loss 的高中生直觉发散、异步启动锁快照、`compare` 防泄露审计、有界快照池 + `restore`、Top-3 Frontier、停滞检测与下游作图交接。 | `v1.1.0-beta` |
-| **`cns-results-figure-skill`** | 将核验数据做成正刊级组合图：可选故事分诊、自动化矢量质检、视觉清晰度自查，以及结构化的写作交接说明。 | `v2.3.0-beta` |
+| **`cns-figure-skill`** | 覆盖全篇论文所有图表的统一制图套件，通过 Step 0 清晰分流 **Mode 1（Fig. 1 概念/机制/架构主图）**（按目标期刊/会议自动路由对标参考：默认对标三大正刊、自动匹配 CNS 画廊收录期刊、未收录会议/期刊自动联网找近期范例；跨学科前端 HTML/CSS/SVG 矢量总装、零 Type 3 字体与印刷审计、可选无文字透明图标与静默无损 `svgBlip` `.pptx` / 1:1 原生复刻）与 **Mode 2（数据驱动结果大图 `Fig. 2–N`）**（精确毫米 Matplotlib、可选复合图密度预算、透明语义符号与任务原生微示意图），共用锁定色板与 4 段式写作交接。 | `v2.5.0-beta` |
 | **`cns-writing-skill`** | 校准目标期刊近年的真实叙事习惯，维护单一活蓝图，干净地核查引用与数值，并执行双视角盲审。 | `v2.3.0-beta` |
 | **`cns-evolve-skill`** | 面向任意本地 Skill 的正则化自进化元技能（Google *RRSI* + Anthropic 减法 + *Darwin* 平局归短棘轮）：3 层作用域防火墙防止单请求过拟合、主动剪除无用堆积模块（`Prune Set B_t`）、14 天真实验证影子试用、离线 dream 巩固，以及脱敏后经人工批准才提交的上游 GitHub Issue 草稿。 | `v1.1.0-beta` |
 
@@ -87,7 +95,145 @@
 
 图是论文的第一印象——读者还没读摘要，就已经先看到了版式、层级与视觉焦点。**[CNS Paper Figure Gallery](https://daydayup-xq.github.io/cns-paper-figure-gallery/)** 是一个持续更新的配套灵感库，收录 *Cell*、*Nature*、*Science* 正刊及核心子刊的主图（Fig. 1 / 图形摘要）与实验结果大图（Fig. 2–6），支持按视觉范式、色系、学科方向与期刊级别检索，保留完整 DOI 来源，并可导出 AI 绘图配色。
 
-设计组合图之前，先去逛一逛：观察高水平论文如何建立层级、选择主视觉面板、克制用色、控制面板数量。然后让 `cns-results-figure-skill` 复现的是这套**方法论**——而不是某篇论文的具体内容。
+设计组合图之前，先去逛一逛：观察高水平论文如何建立层级、选择主视觉面板、克制用色、控制面板数量。然后让 `cns-figure-skill` 复现的是这套**方法论**——而不是某篇论文的具体内容。
+
+---
+
+## Figure 1 实际出图效果展示（`cns-figure-skill` Mode 1）
+
+下方所有案例均由**零上下文子代理**直接按 `cns-figure-skill` 端到端生成（前端 HTML/CSS/SVG + 内置 TrueType Helvetica 同度量字体 + 确定性 SVG/PDF 印刷审计——**零瞎编数据**、严格物理栏宽）。
+
+### 一、真实论文原图 vs. `cns-figure-skill` 出图左右对比
+
+> 原论文配图版权归原作者与出版方所有，此处仅作带完整引用的学术效果对照展示。
+
+#### 1. Gated Attention for Large Language Models（*NeurIPS 2025 Best Paper*，[arXiv:2505.06708](https://arxiv.org/abs/2505.06708)）
+
+| 原论文配图（Fig. 1） | `cns-figure-skill` 零上下文一次成图 |
+| :---: | :---: |
+| ![Gated Attention 原图 Fig 1](./examples/fig1_showcase/01_gated_attn_orig.png) | ![Gated Attention cns-figure-skill 出图](./examples/fig1_showcase/01_gated_attn_ours.png) |
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill to design a publication-grade NeurIPS conference Figure 1 (single direct final draft; choose whatever physical column width, aspect ratio, structural framing, and palette best fit this paper's core insight) for the paper text at paper_text/gated_attn_2505_06708.txt ("Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free", NeurIPS 2025 Best Paper).
+```
+
+</details>
+
+#### 2. Diffusion Language Models Know the Answer Before Decoding（*ICLR 2026 Oral*，[arXiv:2508.19982](https://arxiv.org/abs/2508.19982)）
+
+同一篇论文下展示正交的 **Visual Language × Compositional Topology** 多样性：将原论文的方法示意图（Fig. 3）与零上下文独立生成的 **V1 开放技术线稿** 和 **V2 范式对照 + 实证混合版** 直接对比。
+
+| 原论文方法图（Fig. 3） | `cns-figure-skill` — V1 开放技术线稿 | `cns-figure-skill` — V2 范式对照 + 实证混合 |
+| :---: | :---: | :---: |
+| ![Prophet 原图 Fig 3](./examples/fig1_showcase/02_dlm_prophet_orig_fig3.png) | ![Prophet V1 出图](./examples/fig1_showcase/02_dlm_prophet_ours_v1.png) | ![Prophet V2 出图](./examples/fig1_showcase/02_dlm_prophet_ours_v2.png) |
+
+<details>
+<summary>查看使用的提示词（V1 与 V2）</summary>
+
+```text
+# 变体 1（V1 — 开放技术线稿）
+Use $cns-figure-skill to design a publication-grade ICLR 2026 Figure 1 (1 direct draft, using Open Technical Linework) for paper_text/2508_19982v5.txt ("Diffusion Language Models Know the Answer Before Decoding", ICLR 2026 Oral).
+
+# 变体 2（V2 — 范式对照 / 实证混合版）
+Use $cns-figure-skill to design a publication-grade ICLR 2026 Figure 1 (1 direct draft, using Paradigm Contrast / Hybrid Teaser — using ONLY real verified numbers from the paper text if including data, zero fabrication) for paper_text/2508_19982v5.txt ("Diffusion Language Models Know the Answer Before Decoding", ICLR 2026 Oral).
+```
+
+</details>
+
+#### 3. Q-RAG: Long Context Multi-Step Retrieval（*ICLR 2026 Oral*，[arXiv:2511.07328](https://arxiv.org/abs/2511.07328)）
+
+| 原论文配图（Fig. 1） | `cns-figure-skill` 零上下文一次成图 |
+| :---: | :---: |
+| ![Q-RAG 原图 Fig 1](./examples/fig1_showcase/03_qrag_orig.png) | ![Q-RAG cns-figure-skill 出图](./examples/fig1_showcase/03_qrag_ours.png) |
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill to design a publication-grade ICLR / NeurIPS top-conference Figure 1 (single direct final draft, 170 mm width) for paper_text/qrag_2511_07328_text.txt ("Q-RAG: Long Context Multi-Step Retrieval via Value-Based Embedder Training", ICLR 2026 Oral).
+```
+
+</details>
+
+#### 4. Spatially-Grounded Long Video Generation with Self Geometry Forcing（[arXiv:2612.21014](https://arxiv.org/abs/2612.21014)）
+
+*（原论文 Fig. 1 为视频帧效果拼图，此处对照原论文对应的整体架构图 Fig. 2。）*
+
+| 原论文架构图（Fig. 2） | `cns-figure-skill` 零上下文一次成图 |
+| :---: | :---: |
+| ![Self Geometry Forcing 原图 Fig 2](./examples/fig1_showcase/04_self_geom_orig_fig2.png) | ![Self Geometry Forcing cns-figure-skill 出图](./examples/fig1_showcase/04_self_geom_ours.png) |
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill to design a publication-grade CVPR / ICLR conference Figure 1 (single direct final draft; choose whatever physical column width, aspect ratio, structural framing, and palette best fit this paper's core architecture) for paper_text/2612_21014v1.txt ("Spatially-Grounded Long Video Generation with Self Geometry Forcing").
+```
+
+</details>
+
+#### 5. Bridge RNAs Direct Programmable Recombination（*Nature* 2024，[10.1038/s41586-024-07552-4](https://doi.org/10.1038/s41586-024-07552-4)）
+
+*（原 *Nature* Fig. 1 同时包含机制与系统发育/结合实验数据；本次测试刻意仅给纯机制文本以验证**零瞎编数据**约束，并将无文字透明分子图标与精确碱基配对矢量同框混排。）*
+
+| 原论文配图（*Nature* Fig. 1，OA CC-BY） | `cns-figure-skill` 出图（V3 科学插画风，183 mm） |
+| :---: | :---: |
+| ![Bridge RNA 原图 Fig 1](./examples/fig1_showcase/05_bridge_rna_orig.png) | ![Bridge RNA cns-figure-skill 出图](./examples/fig1_showcase/05_bridge_rna_ours.png) |
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill to design a flagship Nature Figure 1 (183 mm double-column, pure conceptual/mechanistic — NO experimental data provided, zero fabrication) for "Bridge RNAs direct programmable recombination of target and donor DNA" (IS110 family recombinase):
+1. Natural IS110 mobile element (LE/RE flanking a 2-nt CT core, recombinase + non-coding bridge RNA expressed upon circularization).
+2. Bispecific dual-loop Bridge RNA base-pairing: Target-binding loop (TBL: LTG/RTG -> Target LT/RT) and Donor-binding loop (DBL: LDG/RDG -> Donor LD/RD) flanking matching 2-nt cores.
+3. Three scarless zero-DSB programmable genome rearrangements: Insertion, Excision, and Inversion.
+```
+
+</details>
+
+---
+
+### 二、跨学科零数据概念主图测试（地球科学 · 凝聚态物理 · 神经免疫 · AI 推理）
+
+覆盖 *Science*、*Nature*、*Cell* 与顶会规范的 4 个跨领域纯机制简报测试，严格遵守不伪造任何实验曲线或统计数字。
+
+| 地球与海洋科学（*Science*，180 mm） | 凝聚态物理（*Nature*，183 mm） |
+| :---: | :---: |
+| ![深海生物碳泵](./examples/fig1_showcase/06_earth_science_ours.png) | ![魔角双层石墨烯](./examples/fig1_showcase/07_physics_matbg_ours.png) |
+
+| 神经科学与肠道菌群（*Cell*，174 mm） | 可验证测试时推理（*NeurIPS/ICML*，170 mm） |
+| :---: | :---: |
+| ![肠脑轴迷走神经机制](./examples/fig1_showcase/08_cell_gutbrain_ours.png) | ![LSR-Search 架构图](./examples/fig1_showcase/09_ai_lsr_search_ours.png) |
+
+<details>
+<summary>查看 4 个跨学科测试使用的提示词</summary>
+
+```text
+# 6. 地球与海洋科学（Science，180 mm）
+Use $cns-figure-skill to design a publication-grade Science Figure 1 (180 mm double-column, uppercase bold A, B, C, 1 direct draft — strictly mechanistic/conceptual, zero fabricated numbers) for:
+"Deep-Ocean Biological Carbon Pump & Mineral-Ballast Export Under Stratification":
+- Surface euphotic zone: phytoplankton fix dissolved CO2 into POC; coccolithophores (CaCO3) and diatoms (opal) provide mineral ballast.
+- Twilight zone (100-1000 m): heterotrophic bacteria & zooplankton remineralize unprotected aggregates (shallow DIC recycling), while ballasted aggregates transit fast through the oxycline into the bathypelagic (>1000 m) for centennial-millennial sequestration.
+- Warming & stratification perturbation: stronger pycnocline reduces winter nutrient mixing, shifts community to smaller picophytoplankton with less ballast, and shoals remineralization depth.
+
+# 7. 凝聚态物理（Nature，183 mm）
+Use $cns-figure-skill to design a Nature Figure 1 (183 mm double-column, lowercase bold a, b, c, pure vector SVG — zero fabricated data) for:
+"Magic-Angle Twisted Bilayer Graphene (MATBG): Moire Superlattice, Flat Bands & Dual-Gate Tunable Correlated Phases" covering moire superlattice geometry (theta ~ 1.1 deg, AA/AB/BA domains), Brillouin zone folding into flat bands separated by gaps Delta from remote bands, and the dual-gate hBN/graphite Hall-bar cross-section.
+
+# 8. 神经科学与肠道菌群（Cell，174 mm）
+Use $cns-figure-skill to design a Cell Figure 1 (174 mm double-column, uppercase bold A, B, C, embedding text-free transparent RGBA biological icons — zero fabricated data) for:
+"Gut-Brain Vagus Nerve Microbiome-Metabolite Axis in Neuroinflammation" covering gut lumen SCFAs/indoles & tight-junction barrier vs. dysbiosis/LPS translocation, dual ascending vagal-afferent and humoral routes to the CNS, and homeostatic vs. reactive microglia states.
+
+# 9. 可验证测试时推理（NeurIPS / ICML，170 mm）
+Use $cns-figure-skill to design a NeurIPS/ICML conference Figure 1 (170 mm width, pure editorial vector SVG — zero fabricated benchmarks) for:
+"Sparse Latent-Routed Tree Search (LSR-Search) for Verifiable Test-Time Reasoning" depicting problem encoding into latent reasoning state z_t, top-k sparse expert router g(z_t) = Softmax(TopK(W_g z_t)), and iterative tree expansion with step-level process verifier pruning.
+```
+
+</details>
 
 ---
 
@@ -120,7 +266,7 @@ python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills
 **运行环境**
 
 - `cns-research-skill`、`cns-writing-skill` 与 `cns-evolve-skill` 仅依赖 **Python 3.9+ 标准库**，零三方安装。
-- `cns-results-figure-skill` 需要 `pip install matplotlib numpy pillow pymupdf`（`pymupdf` 可选，缺失时温和降级）。
+- `cns-figure-skill` 需要 `pip install matplotlib numpy pillow`（`pymupdf` 与 `python-pptx` 均为可选依赖，缺失时温和降级）。
 
 ### 只保留一套科研管理 Skill
 
@@ -149,8 +295,9 @@ python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills
 - **接管并整理已有老仓库**：“用 `$cns-research-skill` 盘点这个项目，隔离旧版脚本与孤儿结果，锁定我们的研究主旨与阶段重心，初始化 `.cns/`。”
 - **找局限、发散并自主推进实验**：“用 `$cns-research-skill` 读取全历史演化谱系，先客观评估我们的思路，给出 3 个高中生能听懂的创新假设（含反共识方向），确认后直接推进实验。”
 - **技能体检、剪除冗余或向上游提 Issue**：“用 `$cns-evolve-skill` 体检本地已装的 Skill、剪掉无效堆积模块，或把刚复现的通用 Bug 脱敏拟成 GitHub Issue 与最小修复方案。”
-- **明确需求直接画图**：“用 `$cns-results-figure-skill` 根据 `analysis/results.csv` 画一张 Nature 风格的 Fig. 2。”
-- **梳理零散实验找重点**：“用 `$cns-results-figure-skill` 帮我把 `outputs/` 下的实验梳理成清晰的多图故事主线。”
+- **设计 Fig. 1 / 架构或机制主图**：“用 `$cns-figure-skill` 从 CNS 画廊检索对标范式，生成无文字局部生物/机制图标，并用前端 SVG + 内置 `Nimbus Sans` 组装成投稿级 Fig. 1（导出矢量 PDF/SVG/PNG）。”
+- **明确需求直接画图**：“用 `$cns-figure-skill` 根据 `analysis/results.csv` 画一张 Nature 风格的 Fig. 2。”
+- **梳理零散实验找重点**：“用 `$cns-figure-skill` 帮我把 `outputs/` 下的实验梳理成清晰的多图故事主线。”
 - **基于成图写论文或改稿**：“用 `$cns-writing-skill` 读取 `./figures_final` 里的图表说明，按 Nature 风格先定蓝图再分段写 Results。”
 
 ---

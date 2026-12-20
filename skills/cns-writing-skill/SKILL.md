@@ -19,7 +19,7 @@ A lean, domain-agnostic workflow for co-authoring publication-grade manuscripts.
 2. **One living blueprint per paper**: Maintain `MANUSCRIPT_BLUEPRINT.md` inside the manuscript project directory to track the story spine, venue narrative habits, ingested figure facts, progress, and distilled global writing rules.
 3. **Empirical venue & narrative-habit calibration**: Ground not just formatting/word limits, but how recent (1–2 year) target-venue papers pitch significance, open Results subsections, allocate method detail, and balance discovery vs benchmarks.
 4. **Stage gating & fast overrides**: Draft full sections one stage at a time (`Stage k -> check -> review -> user approval`), while respecting **User Override**: stage gates and blind reviews are default quality rails, never cages—comply immediately when a user explicitly asks to batch sections, run a fast draft without subagents, or override a house convention.
-5. **Companion Skill Handshake**: Works 100% standalone, and pairs seamlessly with `cns-results-figure-skill` by reading its `STORY_OUTLINE.md` / `01_OVERALL_STORY_AND_PLAN.md`, 4-section `Fig*/README.md`, `FIGURE_LEGENDS.md`, and `02_DATA_RESOURCES.md`.
+5. **Companion Skill Handshake**: Works 100% standalone, and pairs seamlessly with `cns-figure-skill` by reading its `STORY_OUTLINE.md` / `01_OVERALL_STORY_AND_PLAN.md`, 4-section `Fig*/README.md`, `FIGURE_LEGENDS.md`, and `02_DATA_RESOURCES.md`.
 6. **Progressive disclosure**: Open reference files only when needed:
    - [references/blueprint-template.md](./references/blueprint-template.md) — Phase 0 blueprint setup.
    - [references/writing-principles.md](./references/writing-principles.md) — Before drafting or revising prose.

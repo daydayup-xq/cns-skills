@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit and lifecycle tests for cns-results-figure-skill / cns_figure_kit.py."""
+"""Unit and lifecycle tests for cns-figure-skill / cns_figure_kit.py."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO_ROOT / "skills" / "cns-results-figure-skill" / "scripts"))
+sys.path.insert(0, str(REPO_ROOT / "skills" / "cns-figure-skill" / "scripts"))
 import cns_figure_kit as cns  # noqa: E402
 
 
