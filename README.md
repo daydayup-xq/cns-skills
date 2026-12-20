@@ -1,6 +1,8 @@
 <div align="center">
 
-# CNS Skills
+<img src="./assets/banner_en.png" alt="CNS Skills — Four lean skills that keep frontier models honest across the full scientific pipeline" width="100%" />
+
+<br />
 
 **Four lean skills that keep frontier models honest across the full scientific pipeline — from long-horizon experiment loops, to journal-grade figures, to flagship manuscripts.**
 

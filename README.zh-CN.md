@@ -1,6 +1,8 @@
 <div align="center">
 
-# CNS Skills
+<img src="./assets/banner_zh.png" alt="CNS Skills — 让前沿模型在完整科研链路上保持诚实" width="100%" />
+
+<br />
 
 **四套克制的技能，让前沿模型在完整科研链路上保持诚实——从长程实验循环，到正刊级制图，再到旗舰论文写作。**
 
