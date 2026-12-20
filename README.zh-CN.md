@@ -17,7 +17,7 @@
   <img src="./examples/fig1_showcase/hero_banner.png" alt="CNS Figure Skill 跨学科 Figure 1 实测效果" width="100%" />
 </a>
 
-<sub><code>cns-figure-skill</code> 零上下文一次生成的跨学科 Figure 1 实测效果（绘图模型：<code>gemini-4-neon-high</code> / <code>gemini-helium-high</code>；局部生物图标由 Antigravity <code>image-generator</code> 生成；覆盖分子生物学 <em>Nature</em> · 地球科学 <em>Science</em> · 大模型架构 <em>NeurIPS</em> · 扩散语言模型 <em>ICLR</em>）——严格物理栏宽、零瞎编数据、矢量 PDF/SVG/PNG 与静默无损 PPTX。<a href="#figure-1-实际出图效果展示cns-figure-skill-mode-1"><strong>查看下方全部 9 组原图左右对比与提示词 ↓</strong></a></sub>
+<sub><code>cns-figure-skill</code> 零上下文生成的跨学科 Figure 1 与 Mode 2 结果大图实测效果（绘图模型：<code>gemini-4-neon-high</code> / <code>gemini-helium-high</code>；局部视觉元素由 Antigravity <code>image-generator</code> 生成；覆盖分子生物学 <em>Nature</em> · 临床肿瘤 <em>Cell</em> · 地球与气候 <em>Science</em> · 材料/AI4Science <em>Nature</em> · 顶会 <em>NeurIPS</em> / <em>ICLR</em>）——严格物理栏宽、矢量 PDF/SVG/PNG 与静默无损 PPTX。<a href="#figure-1-实际出图效果展示cns-figure-skill-mode-1"><strong>查看全部 12 组 Mode 1 Fig. 1 案例 ↓</strong></a> · <a href="#实验结果大图与跨图配色连续性展示cns-figure-skill-mode-2"><strong>查看 Mode 2 结果大图与跨图配色连续性 ↓</strong></a></sub>
 
 </div>
 
@@ -103,7 +103,7 @@
 
 下方所有案例均由**零上下文子代理**直接按 `cns-figure-skill` 端到端生成（前端 HTML/CSS/SVG + 内置 TrueType Helvetica 同度量字体 + 确定性 SVG/PDF 印刷审计——**零瞎编数据**、严格物理栏宽）。
 
-- **所用模型说明**：案例 **1–4** 与 **6–9** 由 **`gemini-4-neon-high`** 编写前端 HTML/SVG 代码绘制；案例 **5（Bridge RNA）** 由 **`gemini-helium-high`** 编写前端 HTML/SVG 代码绘制；案例 **5** 与 **8** 中内嵌的局部无文字透明生物图标由 Antigravity **`image-generator`**（`gemini-4-hydrogen-tiered-high`）生成后经 `slice_icon_sheet()` 泛洪抠图透明嵌入。
+- **所用模型说明**：案例 **1–4** 与 **6–9** 由 **`gemini-4-neon-high`** 编写前端 HTML/SVG 代码绘制；案例 **5** 与 **10–12**（以及下方全部 Mode 2 结果图案例）由 **`gemini-helium-high`** 编写绘制；案例 **5**、**8** 与 **10** 中内嵌的局部无文字透明视觉元素由 Antigravity **`image-generator`** 生成后经 `slice_icon_sheet()` 泛洪抠图透明嵌入。
 
 ### 一、真实论文原图 vs. `cns-figure-skill` 出图左右对比
 
@@ -233,6 +233,131 @@ Use $cns-figure-skill to design a Cell Figure 1 (174 mm double-column, uppercase
 # 9. 可验证测试时推理（NeurIPS / ICML，170 mm）
 Use $cns-figure-skill to design a NeurIPS/ICML conference Figure 1 (170 mm width, pure editorial vector SVG — zero fabricated benchmarks) for:
 "Sparse Latent-Routed Tree Search (LSR-Search) for Verifiable Test-Time Reasoning" depicting problem encoding into latent reasoning state z_t, top-k sparse expert router g(z_t) = Softmax(TopK(W_g z_t)), and iterative tree expansion with step-level process verifier pruning.
+```
+
+</details>
+
+---
+
+### 三、多方案探索门控与自然原色纯矢量案例（Mode 1）
+
+额外 3 组 `gemini-helium-high` 实测案例，重点验证**未锁色多方案探索门控**、**AI 原创色板**与**主体自然原色**（人体解剖器官、金属催化剂）——零瞎编数据。
+
+#### 10. 多方案探索门控 → V3 地球临界点级联板（*Science*，180 mm · `gemini-helium-high` + `image-generator` 局部元素）
+
+探索阶段 `figures_final/palette.json` 保持**未锁定**，仅在作者明确拍板后锁定选定方案（从 `cobalt_flame` V1 与 AI 原创 `boreal_canopy` V3 中选定后者）。
+
+| 双方案预览对比板 — V1 技术线稿（`cobalt_flame`） vs. V3 科学插画板（AI 原创 `boreal_canopy`） | 确认定稿 V3 主图（*Science*，180 mm · 锁定 `boreal_canopy`） |
+| :---: | :---: |
+| ![地球临界点双方案对比板](./examples/fig1_showcase/10_earth_tipping_contact_sheet.png) | ![地球临界点定稿 V3 主图](./examples/fig1_showcase/10_earth_tipping_v3_ours.png) |
+
+#### 11–12. 主体自然原色纯矢量科学插画板（`gemini-helium-high`，零位图）
+
+| 11. 生理与代谢 — 肠–肝–脑迷走神经轴（*Nature*，183 mm · 纯矢量 SVG，遵循器官自然配色） | 12. 化学与催化 — Cu–Ag 串联 CO₂ 电催化（*Nature*，183 mm · 纯矢量 SVG，金属 Cu/Ag 配色与定性能垒示意） |
+| :---: | :---: |
+| ![肠肝脑迷走神经轴](./examples/fig1_showcase/11_anatomy_gut_liver_brain_ours.png) | ![Cu-Ag 串联电催化](./examples/fig1_showcase/12_electrocatalysis_cu_ag_ours.png) |
+
+<details>
+<summary>查看案例 10–12 使用的提示词</summary>
+
+```text
+# 10. 地球临界点级联（Science，180 mm — 双方案探索门控）
+Use $cns-figure-skill to explore 2 distinct conceptual Figure 1 variants for Science (180 mm double-column, pure conceptual — zero fabricated numbers):
+"Global Ocean-Atmosphere-Cryosphere Tipping Cascade under Arctic Sea-Ice Loss":
+(1) Arctic sea-ice albedo retreat & Greenland meltwater freshening, (2) AMOC weakening meridional overturning transect, (3) southward ITCZ shift, and (4) Amazon canopy dieback/fire carbon feedback closing back to Arctic warming.
+Keep figures_final/palette.json unlocked until I confirm the chosen variant and palette.
+
+# 11. 肠–肝–脑迷走神经轴（Nature，183 mm — 遵循解剖自然原色）
+Use $cns-figure-skill to design a single direct draft Nature Figure 1 (183 mm double-column, lowercase bold a, b, pure vector SVG — zero fabricated data) for:
+"Vagus-nerve-mediated gut-liver-brain metabolic axis controlling hepatic gluconeogenesis" covering portal GLP-1/lipid delivery, vagal afferent/NTS/DMV parasympathetic relay, and hepatocyte p-AMPK -> ACC/malonyl-CoA/CPT1 beta-oxidation in parallel with nuclear PEPCK (PCK1) / G6Pase (G6PC) suppression.
+
+# 12. Cu–Ag 串联 CO2 电催化（Nature，183 mm — 纯矢量 SVG）
+Use $cns-figure-skill to design a Nature Figure 1 (183 mm double-column, lowercase bold a, b, pure vector SVG — zero fabricated data) for:
+"Tandem Cu-Ag Electrocatalytic CO2-to-C2H4 Cascade" depicting Ag nanoparticle CO2 -> *CO activation, interfacial *CO spillover to stepped Cu facets for *OCCO coupling to C2H4, and a qualitative (not-to-scale) free-energy reaction sketch comparing isolated Cu vs. tandem Cu-Ag.
+```
+
+</details>
+
+---
+
+## 实验结果大图与跨图配色连续性展示（`cns-figure-skill` Mode 2）
+
+下方所有数据驱动结果图均由 **`gemini-helium-high`** 基于 **`cns_figure_kit.py`** 端到端生成（精确毫米 Matplotlib、内置 TrueType `Nimbus Sans`、强制从 `Source_Data/` CSV 读取、通过 `export_and_audit(strict=True)`：`ok: true`、`0` 重叠、`0` 回退字体、`0` 警告），覆盖 **4 类期刊/会议预设**（*Nature* `183 mm`、*Cell* `174 mm`、*Science* `180 mm`、*ICLR* `170 mm`）与 22 套内置色板中的 **4 套代表色系**（`sapphire_amber`、`moss_star_islet`、`cobalt_flame`、`coral_slate`）。
+
+> **合成演示数据说明。** 为展示 Mode 2 排版工艺、统计标注规范与跨图配色连续性，同时避免二次分发第三方实验数据，下方每条曲线、散点与指标均严格从写入 `Source_Data/` 的确定性合成演示 CSV 读取（代码中零硬编码数组，不代表真实临床或观测结论）。
+
+#### R1. 材料与 AI4Science — 跨晶系零样本迁移基准（*Nature*，`183 mm` · Anchor A 主视觉 · `sapphire_amber` + 正交 `cns_ortho_seq_teal`）
+
+包含无边框分布外划分微示意图（`a`）、7 模型 12 折原始点与 CI 对比（`b`）、正交青色 `6 × 6` 迁移 MAE 热图（`c`），以及 **Anchor A 主视觉**奇偶校验 + 残差散点与边缘堆叠直方图（`d`）。
+
+![GeoDiff-3D Nature Mode 2 复合结果图](./examples/results_showcase/r01_materials_geodiff_nature.png)
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill (Mode 2) to build a Nature double-column Figure 2 (183 mm, lowercase bold a-d, locked sapphire_amber palette with orthogonal sequential teal heatmap) from synthetic Source_Data CSVs for "Zero-shot cross-family crystal property prediction by GeoDiff-3D":
+(a) borderless out-of-family holdout-split mini-schematic (4 training families vs. held-out Perovskites & MOFs),
+(b) 7-model formation-energy R^2 benchmark (n = 12 folds/model, raw points + mean ± SD + paired t P vs. EquiformerV2),
+(c) 6x6 pairwise transfer MAE heatmap using orthogonal cns_ortho_seq_teal,
+(d) Hero held-out parity scatter (n = 240 crystals) with ±MAE band, residual subplot, and marginal stacked histogram.
+```
+
+</details>
+
+#### R2. 生物医学与临床肿瘤 — 抗 PD-1 响应与无进展生存期（*Cell*，`174 mm` · 莫兰迪编辑色 · `moss_star_islet`）
+
+包含无边框临床采样与用药时间轴（`A`，零卡片框线）、应答/非应答配对 CD8+ 效应评分半小提琴 + 患者连线与双侧 Wilcoxon 精确 `P`（`B`）、零碰撞差异表达火山图及 6 个经典标志基因标注（`C`），以及阶梯状 Kaplan–Meier PFS 曲线、Greenwood 95% CI 带、Cox HR、log-rank `P`、对齐 `No. at risk` 行与右侧终点汇总表（`D`）。
+
+![临床肿瘤 Cell Mode 2 复合结果图](./examples/results_showcase/r02_clinical_oncology_cell.png)
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill (Mode 2) to build a Cell double-column Figure 2 (174 mm, uppercase bold A-D, locked Morandi palette moss_star_islet) from synthetic Source_Data CSVs:
+(A) compact borderless clinical sampling & anti-PD-1 response timeline (no boxed cards),
+(B) paired Baseline vs. Week-4 CD8+ effector score shift (n = 14 Responders + n = 14 Non-responders, half-violins + raw paired trajectories + exact two-sided Wilcoxon signed-rank P),
+(C) differential expression volcano plot (n = 1,200 genes, FDR = 0.05 & |log2FC| = 1 dashed lines, 6 collision-free markers),
+(D) Kaplan-Meier PFS curves (High n = 48 vs. Low n = 46, Greenwood 95% CI, censored ticks, Cox HR, log-rank P, aligned No. at risk micro-table).
+```
+
+</details>
+
+#### R3. 地球与气候物理 — 多海盆海洋增暖与深度异常（*Science*，`180 mm` · Anchor B 同构小多图 · `cobalt_flame`）
+
+展示 **Anchor B（同构 `2 × 3` 小多图网格）**：6 大海盆严格等尺寸、共享纵轴、`0` 基准与 `2020` 分界虚线、折叠内侧刻度与顶部单条共享图例（`A`）；右侧配以 `make_palette_diverging_cmap()`（`TwoSlopeNorm` `0 °C` 居中）渲染的 `6 × 5` 海盆-深度温度异常发散矩阵及等高纤细色条（`B`）。
+
+![海洋增暖 Science Mode 2 Anchor B](./examples/results_showcase/r03_climate_basins_science.png)
+
+<details>
+<summary>查看使用的提示词</summary>
+
+```text
+Use $cns-figure-skill (Mode 2) to build a Science double-column Figure 3 (180 mm, uppercase bold A-B, locked diverging palette cobalt_flame) from synthetic Source_Data CSVs:
+(A) Anchor B homogeneous 2x3 small-multiple grid of 6 ocean basins (1980-2100 OHC anomaly, SSP2-4.5 vs. SSP5-8.5, n = 12 ensemble mean ± 95% CI, shared y-axis, collapsed interior ticks, single shared perimeter legend),
+(B) 6x5 late-century basin-by-depth temperature-anomaly diverging matrix centered at 0 C via make_palette_diverging_cmap(pal) and TwoSlopeNorm with a slim height-matched colorbar.
+```
+
+</details>
+
+#### R4. 跨图配色连续性与诚实缺失值 — Mode 1 Fig. 1 → Mode 2 Fig. 2（*ICLR*，`170 mm` · 单一锁定 `coral_slate`）
+
+**Mode 1 HTML/SVG Fig. 1** 锁定的 `figures_final/palette.json` 会被 **Mode 2 Matplotlib Fig. 2** 自动继承，全篇每个方法色相严格一致。`Dense Transformer` 在 `64k` 处如实中断并标注 `OOM (no data)`，绝不强行连线或插值伪造 `128k` 数据点（`NaN`）。
+
+| Fig. 1 — Mode 1 架构与实证混合主图（HTML/SVG，锁定 `palette.json`） | Fig. 2 — Mode 2 吞吐与显存扩展曲线（Matplotlib，继承 `palette.json` + 诚实 OOM 断线） |
+| :---: | :---: |
+| ![SR-SSM ICLR Fig 1 混合主图](./examples/results_showcase/r04_iclr_srssm_fig1_hybrid.png) | ![SR-SSM ICLR Fig 2 结果图](./examples/results_showcase/r04_iclr_srssm_fig2_results.png) |
+
+<details>
+<summary>查看使用的提示词（Fig. 1 → Fig. 2）</summary>
+
+```text
+# 第 1 步 — Mode 1 Fig. 1（ICLR，170 mm，锁定 figures_final/palette.json 为 coral_slate）
+Use $cns-figure-skill to build an ICLR 170 mm hybrid Figure 1 for SR-SSM combining (a) the dual-path token-router / sparse-attention / selective-SSM architecture schematic and (b) a verified 128k LongBench accuracy & relative FLOPs teaser (from synthetic Source_Data).
+
+# 第 2 步 — Mode 2 Fig. 2（自动复用同一份 coral_slate 色板）
+Use $cns-figure-skill (Mode 2) to plot ICLR 170 mm Figure 2 (inference throughput and peak GPU memory across 4k-128k context, n = 5 runs/length) reusing figures_final/palette.json unchanged. Keep Dense Transformer 128k strictly NaN (OOM) — never bridge or impute the missing point.
 ```
 
 </details>
