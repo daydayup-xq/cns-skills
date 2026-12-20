@@ -4,7 +4,7 @@ Self-contained CNS (Cell / Nature / Science) results-figure toolkit.
 
 Provides:
 - Bundled Helvetica-metric Nimbus Sans font registration with zero DejaVu fallback
-- Workspace palette discovery, persistence, and 5 curated CNS palettes
+- Workspace palette discovery, persistence, and 22 curated CNS palettes with constrained random selection
 - Physical-millimeter layout geometry (never bbox_inches="tight")
 - Compact experimental/analytical workflow micro-schematic & cropped text-free icon helpers
 - Plotted-data SHA-256 invariance verification & PyMuPDF QA audit
@@ -17,8 +17,10 @@ import csv
 import datetime as _dt
 import hashlib
 import json
+import random
 import re
 import shutil
+import sys
 import zipfile
 from collections import deque
 from pathlib import Path
@@ -98,11 +100,26 @@ JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
         "tick_size_pt": 5.8,
         "annotation_size_pt": 5.8,
     },
+    "conference": {
+        "name": "Conference",
+        "double_col_mm": 170.0,
+        "one_half_col_mm": 120.0,
+        "single_col_mm": 82.0,
+        "max_height_mm": 230.0,
+        "panel_label_case": "lower",
+        "panel_label_size_pt": 8.0,
+        "title_size_pt": 7.0,
+        "axis_label_size_pt": 6.5,
+        "tick_size_pt": 5.8,
+        "annotation_size_pt": 5.8,
+    },
 }
 
 CNS_PALETTES: dict[str, dict[str, Any]] = {
     "coral_slate": {
         "name": "coral_slate",
+        "style": "balanced-cns",
+        "disciplines": ("bio-med", "ai-comp", "mat-chem", "phys-eng", "energy-env", "inter-soc"),
         "description": "High-clarity flagship default: coral focal accent paired with steel-blue comparator and charcoal ink.",
         "primary": "#D84A3A",
         "secondary": "#3B75A9",
@@ -118,6 +135,8 @@ CNS_PALETTES: dict[str, dict[str, Any]] = {
     },
     "sapphire_amber": {
         "name": "sapphire_amber",
+        "style": "balanced-cns",
+        "disciplines": ("ai-comp", "phys-eng", "mat-chem", "energy-env", "inter-soc"),
         "description": "Crisp sapphire hero contrast with warm amber highlight and cool slate controls.",
         "primary": "#1F629D",
         "secondary": "#D97B1D",
@@ -133,6 +152,8 @@ CNS_PALETTES: dict[str, dict[str, Any]] = {
     },
     "emerald_teal": {
         "name": "emerald_teal",
+        "style": "balanced-cns",
+        "disciplines": ("bio-med", "energy-env", "phys-eng", "mat-chem"),
         "description": "Spatial, physical, and biological harmony: rich teal focal signal paired with terracotta contrast.",
         "primary": "#1E847F",
         "secondary": "#C95D3F",
@@ -148,6 +169,8 @@ CNS_PALETTES: dict[str, dict[str, Any]] = {
     },
     "iris_rose": {
         "name": "iris_rose",
+        "style": "balanced-cns",
+        "disciplines": ("bio-med", "phys-eng", "mat-chem", "ai-comp"),
         "description": "Editorial magenta-indigo contrast suited for multi-state transitions, spectroscopy, and mechanistic comparisons.",
         "primary": "#A9366E",
         "secondary": "#3D5D9B",
@@ -163,6 +186,8 @@ CNS_PALETTES: dict[str, dict[str, Any]] = {
     },
     "okabe_ito_cns": {
         "name": "okabe_ito_cns",
+        "style": "vivid-qualitative",
+        "disciplines": ("bio-med", "ai-comp", "mat-chem", "phys-eng", "energy-env", "inter-soc"),
         "description": "Colorblind-safe Okabe-Ito publication adaptation tuned for bright white print contrast.",
         "primary": "#0072B2",
         "secondary": "#D55E00",
@@ -175,6 +200,303 @@ CNS_PALETTES: dict[str, dict[str, Any]] = {
         "line": "#2E353B",
         "grid": "#E9ECEF",
         "categorical": ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"],
+    },
+    "ocean_mist": {
+        "name": "ocean_mist",
+        "style": "pastel-wash",
+        "disciplines": ("energy-env", "mat-chem", "bio-med", "ai-comp"),
+        "description": "Clean airy coastal pastels: muted slate-blue primary paired with soft rose and mint washes.",
+        "primary": "#5878A6",
+        "secondary": "#F4A7AE",
+        "accent": "#A6D0C6",
+        "positive": "#A6D0C6",
+        "negative": "#F4A7AE",
+        "neutral": "#9AA4B2",
+        "muted": "#DADDE3",
+        "surface_tint": "#F7FAFC",
+        "ink": "#1F2630",
+        "line": "#323D4B",
+        "grid": "#E9EEF3",
+        "categorical": ["#5878A6", "#F4A7AE", "#A6D0C6", "#A7C7E7", "#FBD9C9", "#CFEAF6", "#DADDE3"],
+    },
+    "twilight_terracotta": {
+        "name": "twilight_terracotta",
+        "style": "diverging-editorial",
+        "disciplines": ("ai-comp", "phys-eng", "energy-env", "inter-soc"),
+        "description": "Indigo-to-terracotta editorial scheme suited for model comparisons, uncertainty bands, and diverging maps.",
+        "primary": "#645AA0",
+        "secondary": "#DF8F79",
+        "accent": "#4973A8",
+        "positive": "#4973A8",
+        "negative": "#DF8F79",
+        "neutral": "#8C97A8",
+        "muted": "#AFC0D6",
+        "surface_tint": "#E7EDF4",
+        "ink": "#1E2330",
+        "line": "#32384A",
+        "grid": "#E7EDF4",
+        "categorical": ["#645AA0", "#DF8F79", "#4973A8", "#EDC0A0", "#7F9DBF", "#AFC0D6", "#FAEFD9", "#E7EDF4"],
+        "diverging_stops": ["#4973A8", "#E7EDF4", "#DF8F79"],
+    },
+    "nature_vivid": {
+        "name": "nature_vivid",
+        "style": "vivid-qualitative",
+        "disciplines": ("bio-med", "ai-comp", "phys-eng", "mat-chem", "inter-soc"),
+        "description": "High-differentiation 8-hue qualitative set for multi-cluster embeddings, categorical benchmarks, and tracks.",
+        "primary": "#3182BD",
+        "secondary": "#D95F02",
+        "accent": "#984EA3",
+        "positive": "#4DAFAF",
+        "negative": "#E84A48",
+        "neutral": "#8B949E",
+        "muted": "#CBD2D9",
+        "ink": "#1D232A",
+        "line": "#2E3640",
+        "grid": "#E8EDF2",
+        "categorical": ["#3182BD", "#D95F02", "#984EA3", "#4DAFAF", "#8DC63F", "#E84A48", "#9C9EDE", "#FEE066"],
+    },
+    "phylogeny_jewel": {
+        "name": "phylogeny_jewel",
+        "style": "vivid-qualitative",
+        "disciplines": ("bio-med", "energy-env", "inter-soc"),
+        "description": "Jewel-toned teal-plum taxonomic palette built for phylogenies, multi-clade trees, and rich ecological breakdowns.",
+        "primary": "#0E998A",
+        "secondary": "#810F7C",
+        "accent": "#ED7D31",
+        "positive": "#22A65A",
+        "negative": "#D93025",
+        "neutral": "#8A949C",
+        "muted": "#CAD2D8",
+        "ink": "#1B2428",
+        "line": "#2D393F",
+        "grid": "#E7EEEE",
+        "categorical": ["#0E998A", "#810F7C", "#3273DC", "#22A65A", "#ED7D31", "#6AC1DD", "#D93025", "#8B5A2B"],
+    },
+    "harbor_olive": {
+        "name": "harbor_olive",
+        "style": "balanced-cns",
+        "disciplines": ("energy-env", "bio-med", "mat-chem", "inter-soc"),
+        "description": "Composed harbor-blue and coral-salmon pair accented with crisp olive green and warm butter yellow.",
+        "primary": "#466F87",
+        "secondary": "#E48578",
+        "accent": "#98AF1E",
+        "positive": "#98AF1E",
+        "negative": "#E48578",
+        "neutral": "#89959E",
+        "muted": "#C9D3D9",
+        "ink": "#1D252C",
+        "line": "#303C46",
+        "grid": "#E8EEF1",
+        "categorical": ["#466F87", "#E48578", "#78B6C8", "#98AF1E", "#F2D98E"],
+    },
+    "abyssal_teal": {
+        "name": "abyssal_teal",
+        "style": "editorial-monochrome",
+        "disciplines": ("bio-med", "ai-comp", "mat-chem", "phys-eng"),
+        "description": "Restrained monochrome charcoal and deep teal plate palette echoing flagship genomic language-model figures.",
+        "primary": "#008B82",
+        "secondary": "#3D3539",
+        "accent": "#0F9EA8",
+        "positive": "#008B82",
+        "negative": "#3D3539",
+        "neutral": "#8B84A3",
+        "muted": "#C9D4D3",
+        "ink": "#252124",
+        "line": "#3D3539",
+        "grid": "#E7EEED",
+        "categorical": ["#008B82", "#45728F", "#0F9EA8", "#8CD1B2", "#8B84A3", "#3D3539"],
+    },
+    "cobalt_flame": {
+        "name": "cobalt_flame",
+        "style": "diverging-editorial",
+        "disciplines": ("phys-eng", "energy-env", "ai-comp", "bio-med"),
+        "description": "Ordered cool-blue to warm-flame diverging gradient ideal for trend ladders, grouped bars, and expression heatmaps.",
+        "primary": "#497AB7",
+        "secondary": "#F27144",
+        "accent": "#FCB567",
+        "positive": "#497AB7",
+        "negative": "#F27144",
+        "neutral": "#8A96A2",
+        "muted": "#BDE2ED",
+        "ink": "#1D242E",
+        "line": "#303B48",
+        "grid": "#E8EEF4",
+        "categorical": ["#497AB7", "#F27144", "#7EB6D5", "#FCB567", "#BDE2ED", "#FEEAA1", "#F0FAD9"],
+        "diverging_stops": ["#497AB7", "#F0FAD9", "#F27144"],
+    },
+    "dusk_plum_peach": {
+        "name": "dusk_plum_peach",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "inter-soc", "mat-chem", "ai-comp"),
+        "description": "Muted dusk-plum and velvet-peach Morandi tones suited for soft multi-panel bio-microfluidics and PCA ellipses.",
+        "primary": "#57576C",
+        "secondary": "#E7C082",
+        "accent": "#C0989F",
+        "positive": "#767F9F",
+        "negative": "#C0989F",
+        "neutral": "#9897B4",
+        "muted": "#BFD8EB",
+        "ink": "#242430",
+        "line": "#3A3A4B",
+        "grid": "#ECECF1",
+        "categorical": ["#57576C", "#E7C082", "#767F9F", "#C0989F", "#BFD8EB", "#CDAAC5", "#D3AAA3", "#9897B4"],
+    },
+    "misty_slate_sand": {
+        "name": "misty_slate_sand",
+        "style": "morandi-editorial",
+        "disciplines": ("mat-chem", "phys-eng", "energy-env", "bio-med"),
+        "description": "Cool misty-indigo and warm apricot-sand balance tailored for dose curves, hexbin densities, and correlation grids.",
+        "primary": "#4C5587",
+        "secondary": "#D9BEB4",
+        "accent": "#986D76",
+        "positive": "#95AFC5",
+        "negative": "#986D76",
+        "neutral": "#8594AD",
+        "muted": "#B1D0D6",
+        "surface_tint": "#CBE7FC",
+        "ink": "#1F2436",
+        "line": "#353C54",
+        "grid": "#EAEFF4",
+        "categorical": ["#4C5587", "#986D76", "#95AFC5", "#D9BEB4", "#B1D0D6", "#8594AD", "#CBE7FC", "#E6DCC8"],
+    },
+    "jade_peach_silk": {
+        "name": "jade_peach_silk",
+        "style": "pastel-wash",
+        "disciplines": ("bio-med", "mat-chem", "energy-env"),
+        "description": "Translucent jade-cyan and soft peach silk hues ideal for clean bar arrays, membrane sketches, and regressions.",
+        "primary": "#4B8380",
+        "secondary": "#E1BCA9",
+        "accent": "#67A6BC",
+        "positive": "#4B8380",
+        "negative": "#FBC0D1",
+        "neutral": "#95A6C7",
+        "muted": "#B4E2DA",
+        "ink": "#1E2A2B",
+        "line": "#314445",
+        "grid": "#E8F0F0",
+        "categorical": ["#4B8380", "#E1BCA9", "#67A6BC", "#FBC0D1", "#95A6C7", "#CDE8C2", "#B4E2DA", "#A0DFE8"],
+    },
+    "mist_blue_rose": {
+        "name": "mist_blue_rose",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "ai-comp", "inter-soc"),
+        "description": "Dusty sky-blue and muted berry-rose palette for lipid/carrier illustrations, violins, and diverging z-score heatmaps.",
+        "primary": "#6C94C6",
+        "secondary": "#CD6566",
+        "accent": "#6B536C",
+        "positive": "#8FBED5",
+        "negative": "#CD6566",
+        "neutral": "#8C95A2",
+        "muted": "#B9D8ED",
+        "ink": "#23222B",
+        "line": "#383644",
+        "grid": "#ECEEF3",
+        "categorical": ["#6C94C6", "#CD6566", "#6B536C", "#ED889D", "#8FBED5", "#F9E19B", "#B9D8ED", "#F3B7C1"],
+    },
+    "apricot_bay": {
+        "name": "apricot_bay",
+        "style": "earth-organic",
+        "disciplines": ("energy-env", "bio-med", "inter-soc"),
+        "description": "Warm chestnut-brick, sage-green, and honey-apricot organic tones for ecological, clinical, and raincloud figures.",
+        "primary": "#914B43",
+        "secondary": "#89B7AA",
+        "accent": "#ECB35A",
+        "positive": "#6F9557",
+        "negative": "#914B43",
+        "neutral": "#8F8D86",
+        "muted": "#F9B3A8",
+        "surface_tint": "#FCF5D8",
+        "ink": "#29211F",
+        "line": "#423632",
+        "grid": "#F0ECE4",
+        "categorical": ["#914B43", "#89B7AA", "#ECB35A", "#6F9557", "#BC6F67", "#F9B3A8", "#FFE37E", "#FCF5D8"],
+    },
+    "moss_star_islet": {
+        "name": "moss_star_islet",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "energy-env", "mat-chem"),
+        "description": "Deep plum, moss-teal, and muted coral balanced with pale sage tints for calm multi-group editorial plates.",
+        "primary": "#5B425F",
+        "secondary": "#CB746D",
+        "accent": "#6595A1",
+        "positive": "#6595A1",
+        "negative": "#CB746D",
+        "neutral": "#B49895",
+        "muted": "#A2C0BE",
+        "ink": "#262028",
+        "line": "#3D3440",
+        "grid": "#EEECEB",
+        "categorical": ["#5B425F", "#CB746D", "#6595A1", "#D1E1BD", "#EBAB9F", "#B6D0E7", "#A2C0BE", "#B49895"],
+    },
+    "peach_morning_mist": {
+        "name": "peach_morning_mist",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "phys-eng", "mat-chem", "ai-comp"),
+        "description": "Wine-terracotta and dusty denim-blue pair tailored for spectral peaks, barrier transport diagrams, and stacked traces.",
+        "primary": "#964651",
+        "secondary": "#6987B5",
+        "accent": "#D77262",
+        "positive": "#6987B5",
+        "negative": "#964651",
+        "neutral": "#A1B4C3",
+        "muted": "#D3E3EF",
+        "ink": "#232530",
+        "line": "#50566B",
+        "grid": "#ECEEF2",
+        "categorical": ["#964651", "#6987B5", "#D77262", "#50566B", "#E1A09A", "#A1B4C3", "#F5DBAD", "#D3E3EF"],
+    },
+    "blush_creek": {
+        "name": "blush_creek",
+        "style": "editorial-monochrome",
+        "disciplines": ("bio-med", "mat-chem", "phys-eng", "ai-comp"),
+        "description": "Ink-navy anchor paired with soft blush-coral accents and crisp ice-blue contours for high-authority contrast.",
+        "primary": "#0F3C5A",
+        "secondary": "#ED9393",
+        "accent": "#6095AA",
+        "positive": "#386471",
+        "negative": "#BD8383",
+        "neutral": "#7E8E98",
+        "muted": "#9CC5E0",
+        "ink": "#132533",
+        "line": "#243E52",
+        "grid": "#E8EEF2",
+        "categorical": ["#0F3C5A", "#ED9393", "#6095AA", "#EFA6C3", "#386471", "#F3E3AD", "#BD8383", "#9CC5E0"],
+    },
+    "peach_dawn_shore": {
+        "name": "peach_dawn_shore",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "inter-soc", "mat-chem"),
+        "description": "Slate-charcoal and blush-dawn tints ideal for radar plots, stacked compositions, densities, and paired rainclouds.",
+        "primary": "#4F4D67",
+        "secondary": "#F5B9B8",
+        "accent": "#547A93",
+        "positive": "#7FA3BD",
+        "negative": "#B97387",
+        "neutral": "#9A96A8",
+        "muted": "#AECBE1",
+        "surface_tint": "#DCF7FD",
+        "ink": "#22212E",
+        "line": "#39384D",
+        "grid": "#ECECF2",
+        "categorical": ["#4F4D67", "#F5B9B8", "#547A93", "#B97387", "#7FA3BD", "#BFA4B6", "#AECBE1", "#DCF7FD"],
+    },
+    "apricot_lotus_breeze": {
+        "name": "apricot_lotus_breeze",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "ai-comp", "inter-soc", "energy-env"),
+        "description": "Deep Prussian-navy paired with dusty rose-mauve and soft apricot cream for understated scholarly hierarchy.",
+        "primary": "#354B74",
+        "secondary": "#C86B76",
+        "accent": "#739DCF",
+        "positive": "#739DCF",
+        "negative": "#C86B76",
+        "neutral": "#74849E",
+        "muted": "#AFCCDA",
+        "surface_tint": "#FAE6CD",
+        "ink": "#1E2534",
+        "line": "#323C52",
+        "grid": "#EAEFF4",
+        "categorical": ["#354B74", "#C86B76", "#739DCF", "#DDA7A7", "#73626C", "#AFCCDA", "#74849E", "#FAE6CD"],
     },
 }
 
@@ -189,6 +511,22 @@ def make_sequential_cmap(low: str = "#F4F6F8", mid: str = "#6B9AC4", high: str =
 
 DIVERGING_CMAP = make_diverging_cmap()
 SEQUENTIAL_CMAP = make_sequential_cmap()
+
+
+def make_palette_diverging_cmap(
+    palette_or_name: str | Mapping[str, Any] = "coral_slate",
+) -> LinearSegmentedColormap:
+    """Return a diverging colormap anchored to the palette's curated stops or secondary->white->primary."""
+    if isinstance(palette_or_name, str):
+        pal = CNS_PALETTES.get(palette_or_name, CNS_PALETTES["coral_slate"])
+    else:
+        pal = palette_or_name
+    stops = pal.get("diverging_stops")
+    if stops and len(stops) >= 3:
+        return LinearSegmentedColormap.from_list(f"cns_div_{pal.get('name', 'custom')}", list(stops[:3]), N=256)
+    neg = str(pal.get("secondary", "#3B75A9"))
+    pos = str(pal.get("primary", "#D84A3A"))
+    return LinearSegmentedColormap.from_list(f"cns_div_{pal.get('name', 'custom')}", [neg, "#F7F8FA", pos], N=256)
 
 
 def get_orthogonal_cmap(
@@ -206,9 +544,11 @@ def get_orthogonal_cmap(
         pname = str(palette_or_name.get("name", "custom"))
         primary = str(palette_or_name.get("primary", "#D84A3A"))
 
-    # Check if categorical focal color already lives in the teal/emerald family
+    # Check if categorical focal color already lives in the teal/green-cyan family
     r, g, b = to_rgb(primary)
-    teal_dominant = (pname == "emerald_teal") or (g > r + 0.12 and b > r + 0.10)
+    teal_dominant = pname in {"emerald_teal", "phylogeny_jewel", "abyssal_teal", "jade_peach_silk"} or (
+        g > r + 0.08 and g >= b * 0.88
+    )
 
     if kind == "diverging":
         if teal_dominant:
@@ -226,6 +566,16 @@ def lighten(hex_color: str, amount: float = 0.72) -> str:
     rgb = np.array(to_rgb(hex_color), dtype=float)
     mixed = rgb + (1.0 - rgb) * float(np.clip(amount, 0.0, 1.0))
     return to_hex(mixed)
+
+
+def _clone_palette(pal: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy of a palette with sequence fields normalized to fresh lists."""
+    cloned = dict(pal)
+    for key in ("disciplines", "categorical", "diverging_stops"):
+        val = cloned.get(key)
+        if val is not None:
+            cloned[key] = list(val)
+    return cloned
 
 
 def _match_known_palette(hex_codes: Sequence[str]) -> str | None:
@@ -251,7 +601,7 @@ def discover_or_load_palette(
     Priority:
     1. `<project_root>/<release_dir_name>/palette.json`
     2. Hex color patterns in existing figure scripts/SVGs under `<project_root>/<release_dir_name>` or `<project_root>/scripts`
-    3. Status='unset' (caller asks user once with 5 curated CNS palettes or custom choice).
+    3. Status='unset' (auto-select for a single draft, defer locking during exploration).
     """
     root = Path(project_root).resolve()
     release_dir = root / release_dir_name
@@ -263,10 +613,19 @@ def discover_or_load_palette(
             "status": "locked",
             "source": str(palette_file),
             "palette_name": data.get("palette_name", data.get("name", "custom")),
-            "palette": data.get("palette", data),
+            "palette": _clone_palette(data.get("palette", data)),
         }
 
     # Inspect existing figure artifacts or plotting scripts for consistent hex tokens
+    current_script: Path | None = None
+    if sys.argv and sys.argv[0]:
+        try:
+            cand = Path(sys.argv[0]).resolve()
+            if cand.is_file():
+                current_script = cand
+        except OSError:
+            current_script = None
+
     hex_counts: dict[str, int] = {}
     hex_re = re.compile(r"#[0-9A-Fa-f]{6}\b")
     skip_colors = {"#FFFFFF", "#000000", "#1F2429", "#303A40", "#F7F8FA"}
@@ -274,6 +633,12 @@ def discover_or_load_palette(
     for base in scan_roots:
         for ext in ("*.svg", "*.py"):
             for path in sorted(base.rglob(ext))[:40]:
+                if current_script is not None:
+                    try:
+                        if path.resolve() == current_script:
+                            continue
+                    except OSError:
+                        pass
                 try:
                     txt = path.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
@@ -291,12 +656,13 @@ def discover_or_load_palette(
                 "status": "inferred",
                 "source": str(scan_roots[0]),
                 "palette_name": matched,
-                "palette": dict(CNS_PALETTES[matched]),
+                "palette": _clone_palette(CNS_PALETTES[matched]),
                 "observed_hex": ranked_hex,
             }
         if len(ranked_hex) >= 2:
-            inferred = dict(CNS_PALETTES["coral_slate"])
+            inferred = _clone_palette(CNS_PALETTES["coral_slate"])
             inferred["name"] = "workspace_inferred"
+            inferred["description"] = "Workspace-inferred palette extracted from existing figure artifacts."
             inferred["primary"] = ranked_hex[0]
             inferred["secondary"] = ranked_hex[1]
             inferred["categorical"] = ranked_hex[:6]
@@ -331,15 +697,17 @@ def save_project_palette(
     if isinstance(palette_or_name, str):
         if palette_or_name not in CNS_PALETTES:
             raise KeyError(f"Unknown preset palette '{palette_or_name}'. Options: {sorted(CNS_PALETTES)}")
-        pal = dict(CNS_PALETTES[palette_or_name])
+        pal = _clone_palette(CNS_PALETTES[palette_or_name])
         pal_name = palette_or_name
     else:
-        pal = dict(CNS_PALETTES["coral_slate"])
+        pal = _clone_palette(CNS_PALETTES["coral_slate"])
         pal.update(dict(palette_or_name))
+        pal = _clone_palette(pal)
         pal_name = str(pal.get("name", "custom"))
 
     if custom_overrides:
         pal.update(dict(custom_overrides))
+        pal = _clone_palette(pal)
 
     # Check deuteranopia/grayscale separation between primary and secondary hues
     r1, g1, b1 = to_rgb(pal["primary"])
@@ -364,24 +732,118 @@ def save_project_palette(
     return out_path
 
 
-def ensure_project_palette(
-    project_root: str | Path,
-    default_preset: str = "coral_slate",
-    release_dir_name: str = "figures_final",
+def pick_curated_palette(
+    discipline: str | None = None,
+    style: str | None = None,
+    exclude: Sequence[str] = (),
+    seed: int | None = None,
 ) -> dict[str, Any]:
     """
-    Zero-friction workspace palette resolver:
-    - Reuse locked or inferred palette when present.
-    - Otherwise immediately persist `default_preset` to `palette.json` and return it
-      without blocking execution.
+    Constrained random picker over the 22 curated CNS palettes.
+    Filters by optional `style`, `discipline`, and `exclude`, falling back gracefully
+    (dropping `style`, then `discipline`, then `exclude`) if no preset matches.
+    """
+    excluded = set(exclude)
+    all_items = list(CNS_PALETTES.values())
+
+    def _filter(use_style: bool, use_disc: bool, use_excl: bool) -> list[dict[str, Any]]:
+        out = []
+        for pal in all_items:
+            if use_excl and pal["name"] in excluded:
+                continue
+            if use_style and style and pal.get("style") != style:
+                continue
+            if use_disc and discipline and discipline not in pal.get("disciplines", ()):
+                continue
+            out.append(pal)
+        return out
+
+    pool = (
+        _filter(True, True, True)
+        or _filter(False, True, True)
+        or _filter(False, False, True)
+        or all_items
+    )
+    rng = random.Random(seed) if seed is not None else random.SystemRandom()
+    return _clone_palette(rng.choice(pool))
+
+
+def sample_distinct_palettes(
+    n: int = 3,
+    discipline: str | None = None,
+    exclude: Sequence[str] = (),
+    seed: int | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Sample `n` distinct curated palettes without replacement, maximizing visual contrast
+    by drawing round-robin across distinct `style` families first.
+    """
+    if n <= 0:
+        return []
+    excluded = set(exclude)
+    pool = [p for p in CNS_PALETTES.values() if p["name"] not in excluded]
+    if discipline:
+        disc_pool = [p for p in pool if discipline in p.get("disciplines", ())]
+        if len(disc_pool) >= n:
+            pool = disc_pool
+    if not pool:
+        pool = list(CNS_PALETTES.values())
+
+    rng = random.Random(seed) if seed is not None else random.SystemRandom()
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for pal in pool:
+        buckets.setdefault(str(pal.get("style", "other")), []).append(pal)
+    style_keys = list(buckets.keys())
+    rng.shuffle(style_keys)
+    for key in style_keys:
+        rng.shuffle(buckets[key])
+
+    picked: list[dict[str, Any]] = []
+    while len(picked) < n:
+        progressed = False
+        for key in style_keys:
+            if buckets[key]:
+                picked.append(_clone_palette(buckets[key].pop(0)))
+                progressed = True
+                if len(picked) >= n:
+                    break
+        if not progressed:
+            break
+    return picked
+
+
+def ensure_project_palette(
+    project_root: str | Path,
+    default_preset: str | Mapping[str, Any] | None = "auto",
+    release_dir_name: str = "figures_final",
+    discipline: str | None = None,
+    style: str | None = None,
+    seed: int | None = None,
+) -> dict[str, Any]:
+    """
+    Immutable-once-locked workspace palette resolver:
+    - Reuse locked `figures_final/palette.json` unchanged whenever it exists.
+    - Infer and lock palette clues found in existing workspace `.svg`/`.py` files.
+    - Otherwise, when `default_preset` is None or `"auto"`, randomly select a
+      discipline-appropriate preset from the 22 curated CNS palettes and lock it;
+      when an explicit preset name or bespoke palette mapping (e.g., for subjects
+      with inherent natural/canonical colors such as anatomy or Earth) is given,
+      persist that palette directly only when no lock or inferred workspace palette exists.
     """
     info = discover_or_load_palette(project_root, release_dir_name=release_dir_name)
     if info["status"] in {"locked", "inferred"} and info.get("palette"):
         if info["status"] == "inferred":
             save_project_palette(project_root, info["palette"], release_dir_name=release_dir_name)
-        return dict(info["palette"])
+        return _clone_palette(info["palette"])
+    if default_preset is None or default_preset == "auto":
+        chosen = pick_curated_palette(discipline=discipline, style=style, seed=seed)
+        save_project_palette(project_root, chosen, release_dir_name=release_dir_name)
+        return _clone_palette(chosen)
+    if isinstance(default_preset, Mapping):
+        out_path = save_project_palette(project_root, default_preset, release_dir_name=release_dir_name)
+        return _clone_palette(json.loads(out_path.read_text(encoding="utf-8"))["palette"])
     save_project_palette(project_root, default_preset, release_dir_name=release_dir_name)
-    return dict(CNS_PALETTES[default_preset])
+    return _clone_palette(CNS_PALETTES[default_preset])
 
 
 _ORIG_FIG_DRAW = None
@@ -1328,15 +1790,21 @@ def format_fig_readme(
     panel_rows: Sequence[Mapping[str, str]],
     claim_guardrails: Sequence[str] = (),
     extended_data_items: Sequence[str] = (),
+    include_source_data: bool = True,
 ) -> str:
     """
     Generate the standardized 4-section per-figure README.md for seamless handoff
     from figure generation to manuscript drafting.
     """
+    deliverables = (
+        "Deliverables: `Main.pdf` | `Main.svg` | `Main.png` | `FIGURE_LEGENDS.md` | `Extended_Data/` | `Source_Data/INDEX.csv`"
+        if include_source_data
+        else "Deliverables: `Main.pdf` | `Main.svg` | `Main.png` | `FIGURE_LEGENDS.md`"
+    )
     lines = [
         f"# {fig_id} | {title}",
         "",
-        "Deliverables: `Main.pdf` | `Main.svg` | `Main.png` | `FIGURE_LEGENDS.md` | `Extended_Data/` | `Source_Data/INDEX.csv`",
+        deliverables,
         "",
         "## 1. Scientific Role & Core Claim",
         question_and_claim.strip(),
@@ -1387,7 +1855,11 @@ def _audit_single_legend_block(
         )
     )
     has_dispersion = bool(
-        re.search(r"\b(SD|SEM|s\.d\.|s\.e\.m\.|CI|confidence interval|IQR|interquartile|quantile|boxplot|violin|error bars?)\b", text, re.IGNORECASE)
+        re.search(
+            r"(?:\b(?:SD|SEM|CI|confidence interval|IQR|interquartile|quantile|boxplot|violin|error bars?)\b|\b(?:s\.d\.|s\.e\.m\.)(?=\W|$))",
+            text,
+            re.IGNORECASE,
+        )
     )
     has_stat_test = bool(
         re.search(
@@ -1592,16 +2064,19 @@ def cleanup_scratch_files(
     target_dir: str | Path,
     patterns: Sequence[str] = ("*.tmp", "*.bak", "*_draft*", "*_old*", "*_v[0-9]*", "._*"),
 ) -> list[str]:
-    """Delete transient draft/scratch files from a canonical release directory."""
+    """Remove scratch files, preserving concepts and source data. Return relative POSIX paths."""
     tdir = Path(target_dir).resolve()
     removed: list[str] = []
     if not tdir.exists():
         return removed
     for pat in patterns:
         for p in sorted(tdir.rglob(pat)):
+            rel = p.relative_to(tdir)
+            if any(part in {"concepts", "Source_Data"} for part in rel.parts[:-1]):
+                continue
             if p.is_file():
                 p.unlink()
-                removed.append(str(p.relative_to(tdir)))
+                removed.append(rel.as_posix())
     return removed
 
 

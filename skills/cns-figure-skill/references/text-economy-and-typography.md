@@ -40,11 +40,11 @@ Even with `Nimbus Sans` registered globally, **raw Unicode sub/superscript glyph
 | Never write raw Unicode | Always write Nimbus mathtext / supported glyphs |
 |---|---|
 | `log₁₀(P)` / `log₂FC` | `r"$\log_{10}(P)$"` / `r"$\log_{2}\mathrm{FC}$"` |
-| `10⁻³` / `Ca²⁺` / `R²` | `r"$10^{-3}$"` / `r"$\mathrm{Ca}^{2+}$"` / `r"$R^{2}$"` (Unicode `²`, `³`, `−` also work natively) |
+| `10⁻³` / `Ca²⁺` / `R²` | `r"$10^{-3}$"` / `r"$\mathrm{Ca}^{2+}$"` / `r"$R^{2}$"` (use mathtext even for supported `²` and `³`) |
 | `-0.4` (ASCII hyphen for minus) | `"−0.4"` (true minus `\u2212` is present in Nimbus Sans) |
 | Inline `"△"` glyphs causing glyph fallback | `plot(..., marker="^", fillstyle="none")` or automatic `export_and_audit()` vector triangle replacement |
 
-`check_pdf_fonts_and_bounds()` inspects every embedded font via PyMuPDF and fails loudly if any fallback font (`DejaVuSans`, `DejaVuSansMono`, `DejaVuSerif`) sneaks into the compiled PDF.
+With PyMuPDF, `check_pdf_fonts_and_bounds()` reports non-whitelisted fonts (including `DejaVuSans`) in `fallback_fonts` and sets `ok=False`. `export_and_audit(strict=True)` raises on failure. If `pymupdf_available=False`, the compiled-PDF checks were skipped.
 
 ---
 

@@ -4,7 +4,7 @@
 
 Do **NOT** burden the user with unnecessary questionnaires when they already know what figure they want:
 
-- **Default Direct Mode** *(User specifies Fig X / experiment / layout target)*: Skip triage immediately, pick the single highest-impact composition aligned with the figure's claim, plot directly into `figures_final/FigX/`, and report the verified result.
+- **Default Direct Mode** *(User specifies Fig X / experiment / layout target)*: Skip triage and follow the [mode decision](../SKILL.md) including the new Mode 1 style-count question. For a direct draft, pick the single highest-impact composition aligned with the claim, plot into `figures_final/FigX/`, and report the verified result.
 - **4-Bucket Evidence Triage** *(Trigger ONLY when the user presents unsorted experiments, asks what story to build, or asks how to organize a full paper's figures)*: Sort every available result ruthlessly into four buckets, save `figures_final/STORY_OUTLINE.md`, and **pause for author sign-off on `STORY_OUTLINE.md` and any Gap/Killer-Experiment alerts before rendering figures** (unless the user explicitly asked to plan and plot in one pass):
 
 | Bucket | Role | Admission Criterion |
@@ -23,12 +23,12 @@ Do **NOT** burden the user with unnecessary questionnaires when they already kno
 - **Governing Arc (2-4 sentences)**: <How Fig. 1 -> Fig. N builds one coherent discovery>
 - **Visual Center of Gravity**: <e.g., Setup & Calibration ~30% (Fig. 1-2) vs Core Discovery, Mechanism & Validation ~70% (Fig. 3-5)>
 
-| Figure | Core Question | Width (`82-89 / 120 / 170-183 mm`) | Primary Visual Form (Non-Recurring) | Hero Claim / Anchor Panel | Extended Data Scope | Claim Boundary / Guardrail | Status |
+| Figure | Core Question | Width (journal preset, mm) | Primary Visual Form (Non-Recurring) | Hero Claim / Anchor Panel | Extended Data Scope | Claim Boundary / Guardrail | Status |
 |---|---|---|---|---|---|---|---|
 | Fig. 1 | ... | 183 mm | Conceptual / mechanism overview | ... | ... | ... | Supported |
 ```
 
-**Whole-Paper Visual Rhythm Rule**: Plan chart forms and column widths across `Fig. 1–N` together so consecutive main figures do not recycle the exact same bar/heatmap/boxplot grid, and alternate single-column (`82–89 mm`), 1.5-column (`114–120 mm`), and full-width (`170–183 mm`) displays where evidence weight warrants it.
+**Whole-Paper Visual Rhythm Rule**: Plan chart forms and column widths across `Fig. 1–N` together so consecutive main figures do not recycle the exact same bar/heatmap/boxplot grid, and alternate single-column (`57 mm` Science, otherwise `82–89 mm`), 1.5-column (`114–120 mm`), and full-width (`170–183 mm`) displays where evidence weight warrants it.
 
 ---
 
@@ -39,7 +39,7 @@ Respect the distinct job of each text layer so figures stay clean and captions s
 1. **Tier 1 — Figure Canvas** *(Ultra-minimal, `<= 5` word titles)*: Visual variables, crisp tick units, `1–2` inline micro-callouts (`+38%`, `P = 0.002`, `n = 6`), and zero narrative prose.
 2. **Tier 2 — `FigX/FIGURE_LEGENDS.md`** *(Telegraphic CNS caption, `80–280` words)*: Panel subject, exact sample sizes (`n`), center and error-bar/box definitions (`mean +/- SD`, `median +/- IQR`, `95% CI`), statistical test with sidedness and FDR correction, and symbol/scale-bar definitions. **Do not** repeat every plotted number or write long experimental methods.
 3. **Tier 3 — Standardized 4-Section `FigX/README.md`** *(Writer-handoff memory updated whenever `FigX` is generated or revised)*:
-   Generate via `cns_figure_kit.format_fig_readme(...)` so a separate writing AI can draft accurate Results and Methods without reading raw code:
+   Generate via `cns_figure_kit.format_fig_readme(...)` (`panel_rows=[{"panel", "task", "values", "takeaway"}]`; pass `include_source_data=False` for pure conceptual Mode 1 figures) so a separate writing AI can draft accurate Results and Methods without reading raw code:
    1. `## 1. Scientific Role & Core Claim` — Why this figure exists in the paper and its single governing takeaway.
    2. `## 2. Experimental / Analytical Setup & Sample Sizes` — Cohorts, baselines, assay parameters, exact `n`, and controls.
    3. `## 3. Panel-by-Panel Key Numbers & Extended Data Map` — Structured table (`Panel | Task & Sample Size | Key Values vs Comparators | Takeaway`) plus `Extended_Data` list.

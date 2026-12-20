@@ -54,7 +54,7 @@ Choose the overall figure hierarchy that matches the structure of your evidence:
 ## 4. High-Resolution Physical & Imaging Plates
 
 ```python
-from cns_figure_kit import add_roi_box, add_scale_bar, embed_raster_plate
+from cns_figure_kit import add_roi_box, add_scale_bar, ax_mm, embed_raster_plate
 
 ax_img = ax_mm(fig, x_mm, y_mm, 54.0, 42.0, spines=())
 embed_raster_plate(ax_img, "plate_raw.tif", width_mm=54.0, height_mm=42.0, max_dpi=450)

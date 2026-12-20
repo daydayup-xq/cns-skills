@@ -18,6 +18,7 @@ Never scatter updated figures across ad-hoc `v2/`, `final_new/`, or dated output
 │   │   ├── Main.png                     # 300 DPI quick-inspect raster preview
 │   │   ├── Fig1_source.html             # Wrapped print HTML/SVG source
 │   │   ├── build_fig1.py                # Reproducible builder script
+│   │   ├── Fig1_vector.pptx             # Optional: packaged SVG (default PPTX request)
 │   │   ├── Fig1_editable.pptx           # Optional: 1:1 native PPTX replication (on request)
 │   │   ├── concepts/                    # Gallery refs, icon sheets & exploratory drafts
 │   │   ├── README.md                    # Standardized 4-section writer handoff summary
@@ -66,11 +67,11 @@ fig_dir = ensure_fig_bundle("figures_final", "Fig2")
 export_and_audit(fig, fig_dir / "Main", dpi=300, expected_data_sig=sig)
 
 # 4. Update Source_Data/INDEX.csv and verify every referenced CSV exists
-write_source_data_index(fig_dir, [...])
+write_source_data_index(fig_dir, [{"panel": "a", "file": "fig2_a_summary.csv", "description": "...", "columns": "..."}])  # "file" is relative to Source_Data/
 verify_source_data_index(fig_dir)
 
 # 5. Purge any transient draft/temp artifacts and rebuild multi-page combined PDFs
-cleanup_scratch_files("figures_final")
+cleanup_scratch_files(fig_dir)  # Only the current slot, never its siblings
 rebuild_combined_pdfs("figures_final")
 
 # 6. Guarantee zero unintended edits to Fig1, Fig3, ...
@@ -78,7 +79,7 @@ verify_untouched_figures("figures_final", snap)
 ```
 
 ### Cleanup & On-Demand AI Handoff Packaging
-- Delete scratch scripts, intermediate test PNGs, `*_draft*`, `*_old*`, `*_v[0-9]*`, and `*.tmp` files from `figures_final/` immediately after rendering verified outputs (`Fig1/concepts/` is preserved by `cleanup_scratch_files()` and excluded from `build_ai_handoff_package()`).
+- Delete scratch scripts, intermediate test PNGs, `*_draft*`, `*_old*`, `*_v[0-9]*`, and `*.tmp` files from the current figure slot after verifying outputs. `cleanup_scratch_files()` skips `concepts/` and `Source_Data/`. `build_ai_handoff_package()` excludes `concepts/`.
 - Use `archive/figures_superseded/<YYYYMMDD>_FigX_<tag>/` only for structurally superseded figure milestones worth keeping recoverable—never as a parallel live output directory.
 - Keep every `FigX/README.md` current in standardized 4-section format (`format_fig_readme`). When (and only when) the user asks to package deliverables for a local/downstream writing AI, call `build_ai_handoff_package("figures_final", out_dir, zip_out=...)` to emit a lightweight self-contained bundle with `00_START_HERE_AI_GUIDE.md`, `01_OVERALL_STORY_AND_PLAN.md`, and optional `02_DATA_RESOURCES.md`.
 

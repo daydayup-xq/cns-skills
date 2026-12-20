@@ -6,7 +6,7 @@ Keep routine iterations snappy by gating isolated subagent review strictly on vi
 
 | Change type | Verification path |
 |---|---|
-| **Newly created `Main` figure** or **major structural layout redesign** | **Mode 2**: `export_and_audit()` + `check_legend_completeness()` -> **1 round zero-context multimodal blind review** (send ONLY `Main.png` + `FIGURE_LEGENDS.md`).<br>**Mode 1**: `audit_svg_html()` + `audit_pdf_print()` + direct PNG inspection -> **1 round Mode 1 Fact-Only Proofreader** post-selection (plus optional Aesthetic Craft Review on single-draft builds). |
+| **Newly created `Main` figure** or **major structural layout redesign** | **Mode 2**: `export_and_audit()` + `check_legend_completeness()` -> **1 round zero-context multimodal blind review** (venue preset, `Main.png` and `FIGURE_LEGENDS.md` only). For requested fast Mode 2 delivery, keep audits and direct PNG inspection but skip the isolated review.<br>**Mode 1**: `audit_svg_html()` + `audit_pdf_print()` + direct PNG inspection -> **1 round Mode 1 Fact-Only Proofreader** post-selection (plus optional Aesthetic Craft Review on single-draft builds). |
 | Minor tweak (`label`, `font size`, `ylim`, color polish) or **`Extended_Data/`** figure | Automated audits + **direct single-agent visual inspection** of the saved PNG (skip isolated reviewer & Gallery lookup unless requested) |
 
 ## Mode 2 — Zero-Context Multimodal Reviewer Dispatch
@@ -52,7 +52,7 @@ Return:
 
 ## Mode 1 — Fact-Only Proofreader (Post-Selection)
 
-Once the author has chosen a Fig. 1 layout, decouple **factual/technical proofreading** from aesthetic taste so approved compositions are never disrupted. Send the rendered `Main.png` (300 DPI / 3× magnification), the paper text/methods snippet, and `FIGURE_LEGENDS.md` to an isolated reviewer:
+When finalizing a direct draft or the author's selected layout, decouple **factual/technical proofreading** from aesthetic taste so approved compositions are never disrupted. Send the rendered `Main.png` (300 DPI / 3× magnification), the paper text/methods snippet, and `FIGURE_LEGENDS.md` to an isolated reviewer (or perform a strict 3× factual self-proofread only when isolated subagents cannot be spawned):
 
 ```text
 You are a strict fact-and-layout proofreader checking an author-approved scientific
@@ -89,9 +89,11 @@ Evaluate strictly:
    chains? Are body labels at crisp 5.0-7.5 pt print scale (panel letters / focal
    headers <= 9.0 pt)?
 2. Anti-Cartoon & Visual Craft: Free of thick uniform black cartoon outlines, nested
-   box-in-box cards, heavy gray T/cross dividers, cliché icons, and flat rainbow hues?
-   Is the palette disciplined (1-2 dominant hues + optional subtle accents) and surface
-   styling appropriate (clean open white space, hairline grouping, or selective soft washes)?
+   box-in-box cards, heavy gray T/cross dividers, decorative filler icons, crude low-fidelity
+   clip-art standing in for complex real-world entities, and flat rainbow hues? Verify any
+   icons/motifs depict actual paper entities at publication-grade fidelity. Is the palette
+   disciplined (1-2 dominant hues + optional subtle accents) and surface styling appropriate
+   (clean open white space, hairline grouping, or continuous domain structure)?
 3. Content-Driven Balance & Honesty: Does the layout match the paper's actual logic
    (not a canned template), maintain balanced whitespace free of dead voids or cramped
    collisions without fake data panels, and convey the central story within 3 seconds?

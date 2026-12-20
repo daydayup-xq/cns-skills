@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import http.client
 import sys
 import tempfile
 import unittest
@@ -43,6 +44,68 @@ class TestCNSFig1Kit(unittest.TestCase):
             off = fig1.search_gallery_inspiration(discipline="ai-comp", pattern="mechanism")
             self.assertFalse(off["ok"])
             self.assertEqual(off["items"], [])
+
+        with mock.patch.object(fig1, "_fetch_json", return_value=fake_payload) as mf_topic:
+            topic_res = fig1.search_gallery_inspiration(topic="Carbon Capture", limit=3)
+            self.assertTrue(topic_res["ok"])
+            self.assertIn("api/v1/search/topics/carbon-capture.json", topic_res["endpoint"])
+            mf_topic.assert_called_once()
+
+        with mock.patch.object(fig1, "_fetch_json", side_effect=http.client.InvalidURL("bad url")):
+            bad_url = fig1.search_gallery_inspiration(topic="Carbon Capture")
+            self.assertFalse(bad_url["ok"])
+            self.assertEqual(bad_url["items"], [])
+
+        # Domain-preserving fallback: keep energy-env items when Science shard is absent (do not fetch hero-fam-science.json)
+        nature_energy_payload = {
+            "items": [
+                {
+                    "id": "nature-2026-env-1",
+                    "title": "Arctic sea-ice retreat feedback",
+                    "j": "Nature",
+                    "fam": "nature",
+                    "tier": "flagship",
+                    "disc": "energy-env",
+                    "pat": "mechanism",
+                    "img": "https://example.org/arctic.png",
+                }
+            ]
+        }
+        with mock.patch.object(fig1, "_fetch_json", return_value=nature_energy_payload) as mf_fb:
+            fb_res = fig1.search_gallery_inspiration(
+                discipline="energy-env", pattern="mechanism", target_venue="Science", limit=3
+            )
+            self.assertTrue(fb_res["ok"])
+            self.assertTrue(fb_res["fallback_used"])
+            self.assertEqual(fb_res["items"][0]["discipline"], "energy-env")
+            self.assertNotIn("hero-fam-science.json", fb_res["endpoint"])
+            mf_fb.assert_called_once()
+
+        # Magic-byte format detection saves WebP bytes with .webp suffix even when URL lacks .webp
+        class _FakeResp:
+            def __init__(self, data: bytes) -> None:
+                self._data = data
+
+            def read(self) -> bytes:
+                return self._data
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        webp_bytes = b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 16
+        with tempfile.TemporaryDirectory() as tmp_dl:
+            with mock.patch.object(fig1.urllib.request, "urlopen", return_value=_FakeResp(webp_bytes)):
+                saved = fig1.download_gallery_refs(
+                    [{"id": "env_webp", "img": "https://example.org/figure_no_ext"}],
+                    Path(tmp_dl),
+                    limit=1,
+                )
+            self.assertEqual(len(saved), 1)
+            self.assertTrue(saved[0]["path"].endswith(".webp"), f"Expected .webp path, got {saved[0]['path']}")
+            self.assertTrue(Path(saved[0]["path"]).is_file())
 
         # Target-venue routing: CNS flagship default, CNS sub-journal match, external venue -> web-search
         self.assertEqual(fig1.resolve_gallery_venue(None)["tier"], "flagship")
@@ -179,6 +242,10 @@ class TestCNSFig1Kit(unittest.TestCase):
 
             sheet = fig1.make_concept_contact_sheet([p_a, p_b], tdir / "sheet.png", labels=["A", "B"], cols=2, tile_width=320)
             self.assertTrue(sheet.is_file())
+            long_lbl = "Variant 1 — V1 Open Technical Linework x Multi-Panel | Palette: arctic_amazon_editorial (#1F5F8B / #C96A2E / #3D8B6E) — Extended Description"
+            self.assertGreaterEqual(len(long_lbl), 140)
+            long_sheet = fig1.make_concept_contact_sheet([p_a, p_b], tdir / "sheet_long.png", labels=[long_lbl, long_lbl], cols=2, tile_width=320)
+            self.assertTrue(long_sheet.is_file())
             diff_path = fig1.make_side_by_side_diff(p_a, p_b, tdir / "diff.png")
             self.assertTrue(diff_path.is_file())
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import colorsys
+import http.client
 import json
 import math
 import os
@@ -26,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import deque
@@ -41,6 +43,10 @@ try:
         _get_fitz,
         detect_unicode_fallback_chars,
         ensure_project_palette,
+        make_palette_diverging_cmap,
+        pick_curated_palette,
+        sample_distinct_palettes,
+        save_project_palette,
     )
 except ImportError:  # pragma: no cover - direct module import fallback
     _SCRIPT_DIR = Path(__file__).resolve().parent
@@ -51,6 +57,10 @@ except ImportError:  # pragma: no cover - direct module import fallback
         _get_fitz,
         detect_unicode_fallback_chars,
         ensure_project_palette,
+        make_palette_diverging_cmap,
+        pick_curated_palette,
+        sample_distinct_palettes,
+        save_project_palette,
     )
 
 GALLERY_BASE_URL = "https://daydayup-xq.github.io/cns-paper-figure-gallery/"
@@ -211,6 +221,8 @@ def search_gallery_inspiration(
             "reference_source": "web-search",
             "target_venue": target_venue,
             "endpoint": None,
+            "fallback_used": False,
+            "fallback_reason": None,
             "count": 0,
             "items": [],
             "note": (
@@ -228,7 +240,11 @@ def search_gallery_inspiration(
     sec = section if section in ("hero", "results") else "hero"
 
     if topic:
-        endpoint = f"{base}api/v1/search/topics/{topic.strip().lower()}.json"
+        slug = re.sub(r"[^a-z0-9]+", "-", topic.strip().lower()).strip("-")
+        if slug:
+            endpoint = f"{base}api/v1/search/topics/{urllib.parse.quote(slug, safe='-')}.json"
+        else:
+            endpoint = f"{base}api/v1/curated.json"
     elif discipline and pattern:
         endpoint = f"{base}api/v1/search/facets/{sec}-disc-{discipline}-pat-{pattern}.json"
     elif discipline:
@@ -244,7 +260,7 @@ def search_gallery_inspiration(
 
     try:
         payload = _fetch_json(endpoint, timeout=timeout)
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as exc:
         return {
             "ok": False,
             "venue_in_gallery": True,
@@ -266,6 +282,7 @@ def search_gallery_inspiration(
             "family": it.get("fam") or it.get("family", ""),
             "tier": it.get("tier", ""),
             "year": it.get("y") or it.get("year", ""),
+            "discipline": it.get("disc") or it.get("discipline", ""),
             "pattern": it.get("pat") or it.get("pattern", pattern or ""),
             "colors": it.get("colors", []),
             "palette": it.get("pal") or it.get("palette"),
@@ -273,12 +290,20 @@ def search_gallery_inspiration(
         }
 
     candidates = [_norm(it) for it in raw_items if isinstance(it, dict)]
+    fallback_used = False
+    fallback_reason: str | None = None
     if eff_family:
         fam_hits = [c for c in candidates if not c["family"] or str(c["family"]).lower() == eff_family.lower()]
         if fam_hits:
             candidates = fam_hits
+        elif discipline and candidates:
+            fallback_used = True
+            fallback_reason = (
+                f"no '{eff_family}' items in discipline='{discipline}' shard; "
+                "preserved discipline across CNS venues"
+            )
         else:
-            # Retry dedicated family shard when discipline+pattern shard lacked that publisher
+            # Retry dedicated family shard only when no discipline-specific candidates exist
             try:
                 fam_ep = f"{base}api/v1/search/facets/{sec}-fam-{eff_family}.json"
                 fam_payload = _fetch_json(fam_ep, timeout=timeout)
@@ -286,13 +311,18 @@ def search_gallery_inspiration(
                 if isinstance(fam_raw, list) and fam_raw:
                     candidates = [_norm(it) for it in fam_raw if isinstance(it, dict)]
                     endpoint = fam_ep
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+                    fallback_used = True
+                    fallback_reason = "retried_family_shard"
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError):
                 pass
 
     if j_query:
         exact_j = [c for c in candidates if str(c["journal"]).lower() == j_query]
         if exact_j:
             candidates = exact_j
+        elif not fallback_used:
+            fallback_used = True
+            fallback_reason = f"no exact '{j_query}' match in shard; broadened within available candidates"
     elif eff_tier:
         tier_hits = [c for c in candidates if str(c["tier"]).lower() == eff_tier.lower()]
         if tier_hits:
@@ -305,6 +335,8 @@ def search_gallery_inspiration(
         "reference_source": "cns-gallery",
         "target_venue": target_venue or "CNS flagship (Cell / Nature / Science)",
         "endpoint": endpoint,
+        "fallback_used": fallback_used,
+        "fallback_reason": fallback_reason,
         "count": len(normalized),
         "items": normalized,
         "note": "Study layout rhythm, typography scale, density, and motif balance only; never copy paper content.",
@@ -327,13 +359,25 @@ def download_gallery_refs(
         url = str(it.get("img") or "").strip()
         if not url.startswith(("http://", "https://")):
             continue
-        ext = ".png" if ".png" in url.lower() else ".jpg"
         slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(it.get("id") or f"ref_{idx + 1}")).strip("_") or f"ref_{idx + 1}"
-        out_path = dest / f"gallery_{idx + 1}_{slug}{ext}"
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "cns-figure-skill/2.5"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = resp.read()
+            url_lower = url.lower()
+            if data.startswith(b"\x89PNG"):
+                ext = ".png"
+            elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+                ext = ".webp"
+            elif data.startswith(b"\xff\xd8\xff"):
+                ext = ".jpg"
+            elif ".png" in url_lower:
+                ext = ".png"
+            elif ".webp" in url_lower:
+                ext = ".webp"
+            else:
+                ext = ".jpg"
+            out_path = dest / f"gallery_{idx + 1}_{slug}{ext}"
             out_path.write_bytes(data)
             saved.append({"path": str(out_path), "title": it.get("title", ""), "journal": it.get("journal", ""), "url": url})
         except (urllib.error.URLError, TimeoutError, OSError):
@@ -1299,7 +1343,7 @@ def make_concept_contact_sheet(
 
     sheet = Image.new("RGB", (canvas_w, canvas_h), bg_color)
     draw = ImageDraw.Draw(sheet)
-    font = _load_badge_font(26)
+    max_lbl_w = max(80, tile_width - 12)
 
     y_cursor = pad
     for r in range(rows):
@@ -1309,7 +1353,22 @@ def make_concept_contact_sheet(
             if idx >= len(resized):
                 continue
             x0 = pad + c * (tile_width + pad)
-            draw.text((x0 + 4, y_cursor + 4), str(lbls[idx]), fill=(31, 36, 41), font=font)
+            lbl_txt = str(lbls[idx])
+            fitted_font = _load_badge_font(13)
+            fitted_sz = 13
+            for sz in (26, 22, 18, 15, 13):
+                cand_font = _load_badge_font(sz)
+                if draw.textlength(lbl_txt, font=cand_font) <= max_lbl_w:
+                    fitted_font = cand_font
+                    fitted_sz = sz
+                    break
+            else:
+                trimmed = lbl_txt
+                while trimmed and draw.textlength(trimmed + "...", font=fitted_font) > max_lbl_w:
+                    trimmed = trimmed[:-1]
+                lbl_txt = (trimmed.rstrip() + "...") if trimmed else "..."
+            y_text = y_cursor + max(2, (header_h - fitted_sz) // 2 - 2)
+            draw.text((x0 + 4, y_text), lbl_txt, fill=(31, 36, 41), font=fitted_font)
             tile = resized[idx]
             y_img = y_cursor + header_h
             sheet.paste(tile, (x0, y_img))
@@ -2122,12 +2181,16 @@ __all__ = [
     "inline_image_data_uri",
     "make_cns_pptx",
     "make_concept_contact_sheet",
+    "make_palette_diverging_cmap",
     "make_side_by_side_diff",
     "package_svg_as_pptx",
+    "pick_curated_palette",
     "pptx_available",
     "render_html_to_pdf_png",
     "render_pptx_to_images",
     "resolve_gallery_venue",
+    "sample_distinct_palettes",
+    "save_project_palette",
     "search_gallery_inspiration",
     "slice_icon_sheet",
     "svg_arrow_marker_def",

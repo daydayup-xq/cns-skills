@@ -1,39 +1,63 @@
 # Workspace Palettes, Workflow Micro-Schematics & AI Icon Protocol
 
-## 1. Zero-Friction Workspace Palette Continuity Protocol
+## 1. Workspace Palette Continuity & Curated Random Selection Protocol
 
-Color inconsistency across figures is one of the fastest giveaways of fragmented figure production. Follow this zero-interruption decision tree:
+Color inconsistency across figures is one of the fastest giveaways of fragmented figure production, while falling back to one fixed default produces recognizable AI sameness across papers. Follow this three-rule protocol:
 
-1. **Unified Palette Resolution (`ensure_project_palette` / `save_project_palette`)**:
+1. **Immutable Once Confirmed (`figures_final/palette.json`)**:
+   - If `figures_final/palette.json` already exists, **both Mode 1 and Mode 2 strictly reuse it** across every figure (`Fig. 1–N`). On disk, `palette.json` nests color tokens under `"palette"`; `ensure_project_palette()` returns the flat palette dict directly, while `discover_or_load_palette()` returns `{"palette": ...}`. Never re-roll or call `save_project_palette()` on an existing lock. It overwrites the file.
+2. **Unspecified Single Draft / Mode 2 (`ensure_project_palette(..., default_preset="auto")`)**:
    ```python
    from cns_figure_kit import ensure_project_palette
 
-   pal = ensure_project_palette(project_root=".", default_preset="coral_slate")
+   pal = ensure_project_palette(project_root=".", default_preset="auto", discipline="bio-med")
    ```
-   - If `figures_final/palette.json` exists, both Mode 1 and Mode 2 reuse the locked project palette across every panel and figure.
-   - If no `palette.json` exists yet: **Mode 2** auto-locks the best-matching preset silently via `ensure_project_palette()` (noting in one line at delivery that `palette.json` can be swapped), while **Mode 1** lets exploratory variants pick distinct palettes freely and locks the author-chosen winner afterward via `save_project_palette(project_root, {"name": "...", "primary": "#...", "secondary": "#..."})` (or a preset key).
+   - Automatically checks `figures_final/palette.json`, then infers existing workspace `.svg`/`.py` colors if present, and otherwise **randomly picks one discipline-appropriate palette from the 22 curated CNS presets** (`pick_curated_palette()`), locking it immediately to `figures_final/palette.json`. Pass an explicit `default_preset` only when requested or required by the natural-color rule below. Workspace inference takes precedence over this default. For a specified palette on an unlocked project, save it directly before drawing. Note the locked preset name in one line at delivery.
+   - **Subjects with Inherent Natural/Canonical Colors**: for anatomy/organs/blood, Earth/oceans/terrain/vegetation, plants/chlorophyll, or standard fluorescence channels, avoid blind randomization that produces unnatural hues; instead choose a harmonizing preset from the 22 curated palettes or synthesize a subject-native palette dict and pass it via `ensure_project_palette(project_root, default_preset=...)` (preserving any existing lock/inference while locking the new palette cleanly).
+3. **Multi-Variant Exploration (`2–3` Variants, Unlocked Workspace) — AI-Original Palette + User Confirmation Gate**:
+   - Do **not** restrict all parallel variants to fixed presets. Keep candidate colors in memory, including for Hybrid plots. Do not call `ensure_project_palette()` during exploration or save before confirmation. Draw distinct curated style families via `sample_distinct_palettes(n=variant_count - 1, discipline=...)` **and design at least 1 AI-original bespoke palette reasoned from the paper's domain and visual language** (check deuteranopia contrast and inspect `contrast_warning` in the saved JSON when finalizing — written only when primary–secondary deuteranopia separation is low and omitted when contrast passes).
+   - Alongside the variant previews / contact sheet, **list each variant's palette swatches & HEX codes explicitly and ask the user to confirm both the layout direction and which palette to lock** (mix-and-match allowed). Once confirmed, immediately lock via `save_project_palette(project_root, palette_or_name=winner)` so Mode 2 inherits it permanently. The return value is a file path.
 
-| Preset key | Primary (Hero) | Secondary (Comparator) | Accent / Pos | Negative | Neutral | Best suited for |
-|---|---|---|---|---|---|---|
-| `coral_slate` *(default)* | `#D84A3A` | `#3B75A9` | `#2A8C6E` | `#B83B3A` | `#8D96A0` | Balanced CNS default across experimental & computational sciences |
-| `sapphire_amber` | `#1F629D` | `#D97B1D` | `#2E8B57` | `#B63A3A` | `#8B95A1` | Benchmarks, physical curves, multi-condition comparisons |
-| `emerald_teal` | `#1E847F` | `#C95D3F` | `#446D9C` | `#B93F3A` | `#8A969C` | Spatial maps, imaging plates, earth & natural systems |
-| `iris_rose` | `#A9366E` | `#3D5D9B` | `#2C8A78` | `#A9366E` | `#8E939E` | Multi-state transitions, spectroscopy, mechanistic contrasts |
-| `okabe_ito_cns` | `#0072B2` | `#D55E00` | `#009E73` | `#D55E00` | `#8C969E` | Maximum CVD-safe perceptual separation across 4–6 series |
+### 22 Curated CNS Palettes (Grouped by Style Family)
 
-*(Custom or monochrome-plus-single-accent palettes—e.g. charcoal `#2B3440` + one focal vermilion/cobalt/plum accent—are equally first-class: pass a custom dict or `custom_overrides` to `save_project_palette()` whenever a cleaner restrained voice fits better.)*
+| Style Family | Preset Key | Primary | Secondary | Accent | Best-Fit Disciplines |
+|---|---|---|---|---|---|
+| `balanced-cns` | `coral_slate` *(default)* | `#D84A3A` | `#3B75A9` | `#E69F00` | all (`bio-med`, `ai-comp`, `mat-chem`, `phys-eng`, `energy-env`, `inter-soc`) |
+| `balanced-cns` | `sapphire_amber` | `#1F629D` | `#D97B1D` | `#2E8B57` | `ai-comp`, `phys-eng`, `mat-chem`, `energy-env`, `inter-soc` |
+| `balanced-cns` | `emerald_teal` | `#1E847F` | `#C95D3F` | `#446D9C` | `bio-med`, `energy-env`, `phys-eng`, `mat-chem` |
+| `balanced-cns` | `iris_rose` | `#A9366E` | `#3D5D9B` | `#2C8A78` | `bio-med`, `phys-eng`, `mat-chem`, `ai-comp` |
+| `balanced-cns` | `harbor_olive` | `#466F87` | `#E48578` | `#98AF1E` | `energy-env`, `bio-med`, `mat-chem`, `inter-soc` |
+| `morandi-editorial` | `dusk_plum_peach` | `#57576C` | `#E7C082` | `#C0989F` | `bio-med`, `inter-soc`, `mat-chem`, `ai-comp` |
+| `morandi-editorial` | `misty_slate_sand` | `#4C5587` | `#D9BEB4` | `#986D76` | `mat-chem`, `phys-eng`, `energy-env`, `bio-med` |
+| `morandi-editorial` | `mist_blue_rose` | `#6C94C6` | `#CD6566` | `#6B536C` | `bio-med`, `ai-comp`, `inter-soc` |
+| `morandi-editorial` | `moss_star_islet` | `#5B425F` | `#CB746D` | `#6595A1` | `bio-med`, `energy-env`, `mat-chem` |
+| `morandi-editorial` | `peach_morning_mist` | `#964651` | `#6987B5` | `#D77262` | `bio-med`, `phys-eng`, `mat-chem`, `ai-comp` |
+| `morandi-editorial` | `peach_dawn_shore` | `#4F4D67` | `#F5B9B8` | `#547A93` | `bio-med`, `inter-soc`, `mat-chem` |
+| `morandi-editorial` | `apricot_lotus_breeze` | `#354B74` | `#C86B76` | `#739DCF` | `bio-med`, `ai-comp`, `inter-soc`, `energy-env` |
+| `pastel-wash` | `ocean_mist` | `#5878A6` | `#F4A7AE` | `#A6D0C6` | `energy-env`, `mat-chem`, `bio-med`, `ai-comp` |
+| `pastel-wash` | `jade_peach_silk` | `#4B8380` | `#E1BCA9` | `#67A6BC` | `bio-med`, `mat-chem`, `energy-env` |
+| `diverging-editorial` | `twilight_terracotta` | `#645AA0` | `#DF8F79` | `#4973A8` | `ai-comp`, `phys-eng`, `energy-env`, `inter-soc` |
+| `diverging-editorial` | `cobalt_flame` | `#497AB7` | `#F27144` | `#FCB567` | `phys-eng`, `energy-env`, `ai-comp`, `bio-med` |
+| `vivid-qualitative` | `nature_vivid` | `#3182BD` | `#D95F02` | `#984EA3` | `bio-med`, `ai-comp`, `phys-eng`, `mat-chem`, `inter-soc` |
+| `vivid-qualitative` | `phylogeny_jewel` | `#0E998A` | `#810F7C` | `#ED7D31` | `bio-med`, `energy-env`, `inter-soc` |
+| `vivid-qualitative` | `okabe_ito_cns` | `#0072B2` | `#D55E00` | `#009E73` | all (`bio-med`, `ai-comp`, `mat-chem`, `phys-eng`, `energy-env`, `inter-soc`) |
+| `editorial-monochrome` | `abyssal_teal` | `#008B82` | `#3D3539` | `#0F9EA8` | `bio-med`, `ai-comp`, `mat-chem`, `phys-eng` |
+| `editorial-monochrome` | `blush_creek` | `#0F3C5A` | `#ED9393` | `#6095AA` | `bio-med`, `mat-chem`, `phys-eng`, `ai-comp` |
+| `earth-organic` | `apricot_bay` | `#914B43` | `#89B7AA` | `#ECB35A` | `energy-env`, `bio-med`, `inter-soc` |
+
+*(Custom or AI-designed palettes—such as monochrome charcoal `#2B3440` + one focal vermilion/cobalt/plum accent—are equally first-class: pass a custom dict or `custom_overrides` to `save_project_palette()` once confirmed by the author.)*
 
 ### Palette Discipline & Orthogonal Gradient Rules
 - Keep semantic identity colors constant paper-wide (`Treatment / Perturbed` = `primary`, `Control / Reference` = `neutral` or `secondary`, `Model A` vs `Model B` never swap hues between `Fig. 2` and `Fig. 4`).
 - **Focal vs baseline hierarchy (`rank_tier_colors`)**: When `>= 5` methods, conditions, or baselines appear together, call `rank_tier_colors(n_items, focal_idx=0, comparator_indices=(1,), palette=pal)` to highlight the focal series (`primary`) and leading comparator (`secondary`) against an ordered neutral slate ladder rather than rainbow clutter.
-- **Keep discrete group hues orthogonal to continuous heatmaps**: When a figure uses discrete categorical identity colors alongside a quantitative heatmap or colorbar (e.g., density, intensity, significance gradient), never use the exact same hue pair for both unless showing the identical metric. Call `get_orthogonal_cmap(pal, kind="sequential" | "diverging")` so continuous gradients use an independent hue family.
-- Never mix rainbow (`jet`, `hsv`) or default `tab10` colormaps alongside a locked palette. Use `get_orthogonal_cmap(...)` or `make_diverging_cmap(pal["secondary"], "#F7F8FA", pal["primary"])`.
+- **Palette-matched vs orthogonal gradients**: Call `make_palette_diverging_cmap(pal)` for a palette-anchored diverging matrix (uses curated `diverging_stops` when defined, else `secondary → #F7F8FA → primary`). When discrete categorical identity colors share a canvas with a quantitative heatmap or colorbar, call `get_orthogonal_cmap(pal, kind="sequential")` or use `kind="diverging"` so continuous gradients use an independent hue family.
+- Never mix rainbow (`jet`, `hsv`) or default `tab10` colormaps alongside a locked palette.
 
 ---
 
 ## 2. Task-Native Mini-Schematics (Inside Results Figures)
 
-When a results figure introduces a specialized downstream task, generalization split, physical apparatus, or assay protocol (e.g., `panel a` preceding empirical panels `b–f`), **never draw a generic PowerPoint box-arrow flowchart** (`[Input] → [Model] → [Probe] → [Output]`). Follow the universal flagship rule — **depict the concrete scientific object, not a row of labeled boxes** — keeping the mini-schematic compact (`<= 20–25%` of canvas area), borderless, and native to the discipline:
+When a results figure introduces a specialized downstream task, generalization split, physical apparatus, or assay protocol (e.g., `panel a` preceding empirical panels `b–f`), **never draw a generic PowerPoint box-arrow flowchart** (`[Input] → [Model] → [Probe] → [Output]`). Follow the universal flagship rule — **depict the concrete scientific object, not a row of labeled boxes** — keeping the mini-schematic compact, borderless, and native to the discipline:
 
 - **Evaluation / Split / Condition Matrix** *(cross-context, OOD, transfer, or combinatorial design)*: A compact grid of tiles distinguishing observed/training conditions (muted slate) from held-out or transfer test targets (hatched/dashed accent tiles).
 - **Signal / Spectrum / Sequence Contrast Sketch** *(genomics, spectroscopy, electronics, climate, time-series)*: A crisp reference vs. perturbed waveform, track, band profile, or sequence ribbon highlighting the exact feature or shift (`Δ`) measured below.
