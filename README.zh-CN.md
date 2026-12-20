@@ -17,7 +17,7 @@
   <img src="./examples/fig1_showcase/hero_banner.png" alt="CNS Figure Skill 跨学科 Figure 1 实测效果" width="100%" />
 </a>
 
-<sub><code>cns-figure-skill</code> 零上下文一次生成的跨学科 Figure 1 实测效果（分子生物学 <em>Nature</em> · 地球科学 <em>Science</em> · 大模型架构 <em>NeurIPS</em> · 扩散语言模型 <em>ICLR</em>）——严格物理栏宽、零瞎编数据、矢量 PDF/SVG/PNG 与静默无损 PPTX。<a href="#figure-1-实际出图效果展示cns-figure-skill-mode-1"><strong>查看下方全部 9 组原图左右对比与提示词 ↓</strong></a></sub>
+<sub><code>cns-figure-skill</code> 零上下文一次生成的跨学科 Figure 1 实测效果（绘图模型：<code>gemini-4-neon-high</code> / <code>gemini-helium-high</code>；局部生物图标由 Antigravity <code>image-generator</code> 生成；覆盖分子生物学 <em>Nature</em> · 地球科学 <em>Science</em> · 大模型架构 <em>NeurIPS</em> · 扩散语言模型 <em>ICLR</em>）——严格物理栏宽、零瞎编数据、矢量 PDF/SVG/PNG 与静默无损 PPTX。<a href="#figure-1-实际出图效果展示cns-figure-skill-mode-1"><strong>查看下方全部 9 组原图左右对比与提示词 ↓</strong></a></sub>
 
 </div>
 
@@ -103,13 +103,15 @@
 
 下方所有案例均由**零上下文子代理**直接按 `cns-figure-skill` 端到端生成（前端 HTML/CSS/SVG + 内置 TrueType Helvetica 同度量字体 + 确定性 SVG/PDF 印刷审计——**零瞎编数据**、严格物理栏宽）。
 
+- **所用模型说明**：案例 **1–4** 与 **6–9** 由 **`gemini-4-neon-high`** 编写前端 HTML/SVG 代码绘制；案例 **5（Bridge RNA）** 由 **`gemini-helium-high`** 编写前端 HTML/SVG 代码绘制；案例 **5** 与 **8** 中内嵌的局部无文字透明生物图标由 Antigravity **`image-generator`**（`gemini-4-hydrogen-tiered-high`）生成后经 `slice_icon_sheet()` 泛洪抠图透明嵌入。
+
 ### 一、真实论文原图 vs. `cns-figure-skill` 出图左右对比
 
 > 原论文配图版权归原作者与出版方所有，此处仅作带完整引用的学术效果对照展示。
 
 #### 1. Gated Attention for Large Language Models（*NeurIPS 2025 Best Paper*，[arXiv:2505.06708](https://arxiv.org/abs/2505.06708)）
 
-| 原论文配图（Fig. 1） | `cns-figure-skill` 零上下文一次成图 |
+| 原论文配图（Fig. 1） | `cns-figure-skill` 出图（`gemini-4-neon-high`，零上下文） |
 | :---: | :---: |
 | ![Gated Attention 原图 Fig 1](./examples/fig1_showcase/01_gated_attn_orig.png) | ![Gated Attention cns-figure-skill 出图](./examples/fig1_showcase/01_gated_attn_ours.png) |
 
@@ -126,7 +128,7 @@ Use $cns-figure-skill to design a publication-grade NeurIPS conference Figure 1 
 
 同一篇论文下展示正交的 **Visual Language × Compositional Topology** 多样性：将原论文的方法示意图（Fig. 3）与零上下文独立生成的 **V1 开放技术线稿** 和 **V2 范式对照 + 实证混合版** 直接对比。
 
-| 原论文方法图（Fig. 3） | `cns-figure-skill` — V1 开放技术线稿 | `cns-figure-skill` — V2 范式对照 + 实证混合 |
+| 原论文方法图（Fig. 3） | `cns-figure-skill` — V1 开放技术线稿（`gemini-4-neon-high`） | `cns-figure-skill` — V2 范式对照 + 实证混合（`gemini-4-neon-high`） |
 | :---: | :---: | :---: |
 | ![Prophet 原图 Fig 3](./examples/fig1_showcase/02_dlm_prophet_orig_fig3.png) | ![Prophet V1 出图](./examples/fig1_showcase/02_dlm_prophet_ours_v1.png) | ![Prophet V2 出图](./examples/fig1_showcase/02_dlm_prophet_ours_v2.png) |
 
@@ -145,7 +147,7 @@ Use $cns-figure-skill to design a publication-grade ICLR 2026 Figure 1 (1 direct
 
 #### 3. Q-RAG: Long Context Multi-Step Retrieval（*ICLR 2026 Oral*，[arXiv:2511.07328](https://arxiv.org/abs/2511.07328)）
 
-| 原论文配图（Fig. 1） | `cns-figure-skill` 零上下文一次成图 |
+| 原论文配图（Fig. 1） | `cns-figure-skill` 出图（`gemini-4-neon-high`，零上下文） |
 | :---: | :---: |
 | ![Q-RAG 原图 Fig 1](./examples/fig1_showcase/03_qrag_orig.png) | ![Q-RAG cns-figure-skill 出图](./examples/fig1_showcase/03_qrag_ours.png) |
 
@@ -162,7 +164,7 @@ Use $cns-figure-skill to design a publication-grade ICLR / NeurIPS top-conferenc
 
 *（原论文 Fig. 1 为视频帧效果拼图，此处对照原论文对应的整体架构图 Fig. 2。）*
 
-| 原论文架构图（Fig. 2） | `cns-figure-skill` 零上下文一次成图 |
+| 原论文架构图（Fig. 2） | `cns-figure-skill` 出图（`gemini-4-neon-high`，零上下文） |
 | :---: | :---: |
 | ![Self Geometry Forcing 原图 Fig 2](./examples/fig1_showcase/04_self_geom_orig_fig2.png) | ![Self Geometry Forcing cns-figure-skill 出图](./examples/fig1_showcase/04_self_geom_ours.png) |
 
@@ -179,7 +181,7 @@ Use $cns-figure-skill to design a publication-grade CVPR / ICLR conference Figur
 
 *（原 *Nature* Fig. 1 同时包含机制与系统发育/结合实验数据；本次测试刻意仅给纯机制文本以验证**零瞎编数据**约束，并将无文字透明分子图标与精确碱基配对矢量同框混排。）*
 
-| 原论文配图（*Nature* Fig. 1，OA CC-BY） | `cns-figure-skill` 出图（V3 科学插画风，183 mm） |
+| 原论文配图（*Nature* Fig. 1，OA CC-BY） | `cns-figure-skill` 出图（`gemini-helium-high` + `image-generator` 局部图标，183 mm） |
 | :---: | :---: |
 | ![Bridge RNA 原图 Fig 1](./examples/fig1_showcase/05_bridge_rna_orig.png) | ![Bridge RNA cns-figure-skill 出图](./examples/fig1_showcase/05_bridge_rna_ours.png) |
 
@@ -201,11 +203,11 @@ Use $cns-figure-skill to design a flagship Nature Figure 1 (183 mm double-column
 
 覆盖 *Science*、*Nature*、*Cell* 与顶会规范的 4 个跨领域纯机制简报测试，严格遵守不伪造任何实验曲线或统计数字。
 
-| 地球与海洋科学（*Science*，180 mm） | 凝聚态物理（*Nature*，183 mm） |
+| 地球与海洋科学（*Science*，180 mm · `gemini-4-neon-high`） | 凝聚态物理（*Nature*，183 mm · `gemini-4-neon-high`） |
 | :---: | :---: |
 | ![深海生物碳泵](./examples/fig1_showcase/06_earth_science_ours.png) | ![魔角双层石墨烯](./examples/fig1_showcase/07_physics_matbg_ours.png) |
 
-| 神经科学与肠道菌群（*Cell*，174 mm） | 可验证测试时推理（*NeurIPS/ICML*，170 mm） |
+| 神经科学与肠道菌群（*Cell*，174 mm · `gemini-4-neon-high` + `image-generator` 局部图标） | 可验证测试时推理（*NeurIPS/ICML*，170 mm · `gemini-4-neon-high`） |
 | :---: | :---: |
 | ![肠脑轴迷走神经机制](./examples/fig1_showcase/08_cell_gutbrain_ours.png) | ![LSR-Search 架构图](./examples/fig1_showcase/09_ai_lsr_search_ours.png) |
 
