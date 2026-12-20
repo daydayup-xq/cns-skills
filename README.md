@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="./assets/banner_en.png" alt="CNS Skills — Lightweight precision skills for frontier research agents" width="100%" />
+<img src="./assets/banner_en.png" alt="CNS Skills — Trust the model. Guard only what breaks." width="100%" />
 
 <br />
 
-**Lightweight precision skills for frontier research agents — zero ceremony, from experiments to publication.**
+**Trust the model. Guard only what breaks.** Four minimal skills for experiments, CNS-grade figures, and papers.
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 

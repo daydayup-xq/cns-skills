@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="./assets/banner_zh.png" alt="CNS Skills — 面向前沿 AI 的轻量科研技能套件" width="100%" />
+<img src="./assets/banner_zh.png" alt="CNS Skills — 把上限留给 AI，只把下限锁死。" width="100%" />
 
 <br />
 
-**面向前沿 AI 的轻量科研技能套件——不绑架工作流，只补齐实验、制图与写作的关键短板。**
+**把上限留给 AI，只把下限锁死。** 四套极简科研 Skill，覆盖实验、顶刊制图与论文写作。
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 
