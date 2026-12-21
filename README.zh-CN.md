@@ -6,7 +6,7 @@
 
 **把上限留给 AI，只把下限锁死。** 四套极简科研 Skill，覆盖实验、顶刊制图与论文写作。
 
-[English](./README.md) · [简体中文](./README.zh-CN.md)
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [🤝 赞助伙伴](#-赞助伙伴) · [♡ 支持作者](#-支持作者)
 
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-orange.svg)](#项目状态)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-8A2BE2.svg)](./LICENSE)
@@ -24,6 +24,39 @@
 </div>
 
 > **Beta 阶段。** 四套技能均处于 pre-1.0 的持续加固期，接口、CLI 参数与文件布局仍可能随版本变化。如需用于生产环境，请固定 commit 或 tag。
+
+---
+
+## 🤝 赞助伙伴
+
+感谢以下赞助伙伴为 **CNS Skills** 与 **CNS 顶刊论文主图灵感画廊** 的开源维护与科研效率生态提供支持。点击横幅或链接即可访问，完整说明可展开查看。
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://xqai.top"><strong>XQAI · AI 会员自助充值中心</strong></a><br>
+      <a href="https://xqai.top"><img src="./assets/xqai-banner.svg" alt="XQAI AI 会员自助充值中心 — ChatGPT Plus / Pro" width="430"></a><br>
+      <sub>ChatGPT Plus / Pro 24 小时自助充值 · 无需密码｜<a href="https://xqai.top"><strong>访问 xqai.top ↗</strong></a></sub>
+      <details>
+        <summary><sub>详细介绍与使用说明</sub></summary>
+        <p>感谢 <strong>XQAI (https://xqai.top)</strong> 对本项目的赞助支持！</p>
+        <ul>
+          <li><strong>安全自助充值，告别代充风险</strong>：全程官方卡密自助操作，<b>无需向第三方提供账号密码</b>，避免手工代充导致的封号与隐私风险。</li>
+          <li><strong>24 小时全自动开通/续费</strong>：支持 ChatGPT Plus 与 ChatGPT Pro 会员自助充值，实验迭代、绘图与论文投稿冲刺随时可用。</li>
+          <li><strong>CNS Skills 高效搭档</strong>：可直接配合 Codex 或 ChatGPT Plus / Pro 驱动 <code>$cns-research-skill</code>、<code>$cns-figure-skill</code>、<code>$cns-writing-skill</code> 与 <code>$cns-evolve-skill</code>，打通实验、制图、写作与技能进化全链路。</li>
+        </ul>
+        <a href="https://xqai.top">立即访问 XQAI 自助充值中心 ↗</a>
+      </details>
+    </td>
+    <td width="50%" valign="top">
+      <a href="#-支持作者"><strong>💖 虚位以待 · 成为赞助伙伴</strong></a><br><br>
+      <sub>欢迎科研 AI 工具、云计算、API 平台及学术社区联系赞助或资源支持，共同维持 CNS Skills 与开源顶刊图库持续免费开放与迭代。</sub><br><br>
+      <sub>👉 <a href="#-支持作者">请作者喝杯咖啡 ☕</a> · <a href="https://daydayup-xq.github.io/cns-paper-figure-gallery/support.html">支持与赞助页面 ↗</a></sub>
+    </td>
+  </tr>
+</table>
+
+<sub>赞助伙伴介绍由合作方提供，服务详情、价格与可用性以伙伴官网实时页面为准。</sub>
 
 ---
 
@@ -436,6 +469,25 @@ python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills
 - 图表目录约定与交接说明字段。
 
 如需稳定依赖，请固定具体 commit 或 tag。
+
+---
+
+## ♡ 支持作者
+
+### 请作者喝杯咖啡 ☕
+
+如果 **CNS Skills** 帮你在实验演进、顶刊级制图或论文写作上省下时间，欢迎随意支持，帮助我持续打磨工具、补充测试与维护开源生态。
+
+<table>
+  <tr>
+    <td align="center" valign="top"><strong>微信支付</strong><br><a href="./assets/wechat-pay.jpg"><img src="./assets/wechat-pay.jpg" alt="微信收款码，点击查看原图" width="220"></a></td>
+    <td align="center" valign="top"><strong>赞助伙伴 · XQAI</strong><br><a href="https://xqai.top"><img src="./assets/xqai-banner.svg" alt="XQAI AI 会员自助充值中心" width="320"></a><br><br><sub>ChatGPT Plus / Pro 24h 全自动自助充值：<a href="https://xqai.top"><strong>https://xqai.top ↗</strong></a></sub></td>
+  </tr>
+</table>
+
+<sub>点击微信收款码可查看原图；手机浏览可保存图片，在微信扫一扫中从相册选择。也可访问网页端 <a href="https://daydayup-xq.github.io/cns-paper-figure-gallery/support.html">支持页面 ↗</a>。</sub>
+
+打赏完全自愿，金额随意。感谢你的支持，点个 **Star**、分享给同伴和提 Issue 反馈也同样重要。
 
 ---
 

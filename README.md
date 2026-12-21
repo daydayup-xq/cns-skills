@@ -6,7 +6,7 @@
 
 **Trust the model. Guard only what breaks.** Four minimal skills for experiments, CNS-grade figures, and papers.
 
-[English](./README.md) · [简体中文](./README.zh-CN.md)
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [🤝 Sponsor Partners](#-sponsor-partners) · [♡ Support the Author](#-support-the-author)
 
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-orange.svg)](#project-status)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-8A2BE2.svg)](./LICENSE)
@@ -24,6 +24,39 @@
 </div>
 
 > **Beta software.** All four skills are pre-1.0 and under active hardening. Interfaces, CLI flags, and file layouts may still change between releases; pin a commit if you depend on them in production.
+
+---
+
+## 🤝 Sponsor Partners
+
+Thanks to our sponsor partner supporting open scientific tooling and research workflows alongside **CNS Skills** and **CNS Paper Figure Gallery**. Click the banner or links below to explore.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://xqai.top"><strong>XQAI · Self-Service AI Membership Center</strong></a><br>
+      <a href="https://xqai.top"><img src="./assets/xqai-banner.svg" alt="XQAI Self-Service ChatGPT Plus and Pro Recharge" width="430"></a><br>
+      <sub>24/7 ChatGPT Plus &amp; Pro Recharge · No Password Sharing｜<a href="https://xqai.top"><strong>Visit xqai.top ↗</strong></a></sub>
+      <details>
+        <summary><sub>Details &amp; Research Workflow Notes</sub></summary>
+        <p>Thanks to <strong>XQAI (https://xqai.top)</strong> for sponsoring this project!</p>
+        <ul>
+          <li><strong>Self-Service &amp; Account Safe</strong>: Activate or renew ChatGPT Plus / Pro via official self-service codes — <b>never hand over your login password</b> to third parties.</li>
+          <li><strong>Available 24/7</strong>: Instant automated processing ideal for manuscript deadlines, literature synthesis, and experiment sprints.</li>
+          <li><strong>CNS Skills Companion</strong>: Pair ChatGPT Plus / Pro or Codex directly with <code>$cns-research-skill</code>, <code>$cns-figure-skill</code>, <code>$cns-writing-skill</code>, and <code>$cns-evolve-skill</code> across your full research workflow.</li>
+        </ul>
+        <a href="https://xqai.top">Visit XQAI Recharge Center ↗</a>
+      </details>
+    </td>
+    <td width="50%" valign="top">
+      <a href="#-support-the-author"><strong>💖 Sponsor Slot Available</strong></a><br><br>
+      <sub>Individuals, AI tooling teams, compute/API platforms, and academic partners are welcome to sponsor compute, API credits, or maintenance so CNS Skills and CNS Paper Figure Gallery remain free and continuously improved.</sub><br><br>
+      <sub>👉 <a href="#-support-the-author">Buy the author a coffee ☕</a> · <a href="https://daydayup-xq.github.io/cns-paper-figure-gallery/support.html">Support Page ↗</a></sub>
+    </td>
+  </tr>
+</table>
+
+<sub>Partner descriptions are provided for reference; service terms, pricing, and availability follow the partner's official website.</sub>
 
 ---
 
@@ -436,6 +469,25 @@ All four skills are **Beta**. They are used daily in real research, but they are
 - figure directory conventions and handoff note fields.
 
 If you need stability, pin a specific commit or tag.
+
+---
+
+## ♡ Support the Author
+
+### Buy the Author a Coffee ☕
+
+If **CNS Skills** saved you hours across experiments, publication figures, or manuscript drafting, feel free to support ongoing skill hardening, tests, and open-source maintenance.
+
+<table>
+  <tr>
+    <td align="center" valign="top"><strong>WeChat Pay</strong><br><a href="./assets/wechat-pay.jpg"><img src="./assets/wechat-pay.jpg" alt="WeChat Pay QR code, click to view full image" width="220"></a></td>
+    <td align="center" valign="top"><strong>Sponsor Partner · XQAI</strong><br><a href="https://xqai.top"><img src="./assets/xqai-banner.svg" alt="XQAI Self-Service AI Membership Center" width="320"></a><br><br><sub>24/7 Self-Service ChatGPT Plus / Pro Recharge: <a href="https://xqai.top"><strong>https://xqai.top ↗</strong></a></sub></td>
+  </tr>
+</table>
+
+<sub>Click the WeChat QR code to view full size, or visit the web <a href="https://daydayup-xq.github.io/cns-paper-figure-gallery/support.html">Support Page ↗</a>.</sub>
+
+Tips are completely voluntary and any amount is appreciated. Starring on GitHub, sharing with colleagues, and opening issues help just as much!
 
 ---
 
