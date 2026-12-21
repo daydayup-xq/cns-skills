@@ -34,6 +34,20 @@ These pointers live in `TRUTH_MAP.json`. Launch manifests and ledger entries ret
 
 In `status --json`, `track_summary` separates observed activity from unresolved exits and ungraded results. The legacy `running_jobs` array includes every open launch with its observed state. Scores and plateaus in `comparison_groups` are grouped by track, dataset, tier and evaluation hash. The top-level frontier and plateau summarize a single unambiguous main comparison. Automatic comparisons stay within a group. Explicit comparisons may cross groups for inspection. The phase, Champion and snapshot budget remain shared.
 
+## Keep decisions recoverable
+
+Use one current answer per question. When evidence conflicts, identify which comparison changed and keep the exception next to the claim. For example, a cheaper process per unit at full load might cost more per day under intermittent use. Both observations belong in the study. The decision depends on the intended workload.
+
+`status --track NAME` shows the latest confirmation, exclusion and anomaly separately. After a `track NAME --note` write, `lessons_since_note` counts subsequent research lessons on that track, even when all runs are cited. Existing notes without this checkpoint have no count. This is a reminder to read the evidence. The CLI cannot decide whether a conclusion still holds. Use the same principle for sources or arguments without a run ledger.
+
+Keep the current answer, scope and decisive references in `.cns/KNOWLEDGE.md`. To shorten a long index, preserve older findings in a sibling file such as `KNOWLEDGE.survey.md` and add this line to the index:
+
+```markdown
+<!-- cns:archive KNOWLEDGE.survey.md -->
+```
+
+Only declare curated history. Use one marker per plain local `KNOWLEDGE.<name>.md` file (letters, digits, dots, dashes or underscores). Keep the original until you verify the copy, references and `where` results. The CLI never moves files or follows nested markers. Historical run IDs count toward citation coverage in `status` and `verify`. `where` interleaves sources and labels historical hits `[archive]` (`archived: true` in JSON). History stays out of the current handoff. A citation establishes traceability, so check the original source before relying on it.
+
 ## Installation
 
 Recommended (from the repository root):

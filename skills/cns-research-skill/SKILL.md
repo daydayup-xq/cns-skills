@@ -9,7 +9,7 @@ metadata:
 
 # CNS Research
 
-Challenge assumptions before spending compute. Make the evidence behind each decision easy to recover. Handle the bookkeeping yourself.
+Challenge assumptions before spending compute. Recover the current claim and its strongest exception. Check what was actually compared, which information was available, and where the result holds. Handle the bookkeeping yourself.
 
 Write new records in the user's own language and script unless they request another. Follow their words, ignoring the language of pasted material. Preserve quotes, identifiers, raw evidence and prior entries. If generated headings would differ, localize the values from `render --labels` in `.cns/labels.json` before the next authorized write.
 
@@ -41,7 +41,7 @@ Never shrink the scientific question or benchmark to fit local data. Check `wher
 
 ## Crazy Scientist and high-school clarity
 
-At the start of every exploration round or pivot, read [scientist ideation](references/scientist-ideation.md). Run `lineage --full` and inspect past attempts, including failures. Ground the limitation in observed errors, code and primary literature. To reopen a ruled-out idea, cite the run and identify what changed.
+At the start of every exploration round or pivot, read [scientist ideation](references/scientist-ideation.md). Run `lineage --full` and inspect past attempts, including failures. Ground the limitation in observed errors, code and primary literature. Before reopening an idea, cite the prior run or source and say what new evidence could change the conclusion.
 
 1. **Generate 3–5 distinct candidates, including 1–2 wildcards that challenge basic assumptions.** This is mandatory even when only one experiment can run. Generate them sequentially. Name the different premise each challenges and what a failed wildcard would teach. Parameter variants do not count.
 2. **Describe each candidate before coding.** Explain the concrete failure, single change and reason in at most three sentences a high-school student can understand. Give the module and loss deltas and total custom losses, a measurable intermediate prediction beyond the score, and a falsifying observation. Use literal names until validated.
@@ -68,4 +68,4 @@ Establish core premises at L0/L1 before full multi-seed L2 runs. Allow the scale
 
 `NOW.md` summarizes the ledger automatically. When a decision changes, replace the affected track's note with the finding or blocker, next decisive check and how it feeds back. Use `track NAME --note "..." --study path/to/study.md` as needed. Keep chronology in the existing study. Use `phase` only for an explicit change of project direction. See [indexing older studies](README.md#research-tracks).
 
-After every experimental batch, use `lesson` and update the affected section of `KNOWLEDGE.md` with run IDs, the isolated change, metric, probe and runtime deltas, and the scoped lesson. Preserve negative findings and anomalies. Keep shared conclusions separate from track findings. Use `lesson --kind harness` for reusable operational traps. Re-read shared notes before editing and leave unrelated work intact.
+After each batch, log a `lesson` and keep run IDs, isolated changes, metric, probe and runtime deltas in the study. Re-read shared notes. Revise the affected answer in `KNOWLEDGE.md` in place, linking decisive evidence and counterevidence. If it stands, say why. Separate shared conclusions from track findings. Preserve negative results and anomalies in [searchable history](README.md#keep-decisions-recoverable). Use `lesson --kind harness` for operational traps. Leave unrelated work intact.

@@ -25,6 +25,7 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -32,6 +33,7 @@ CNS_DIRNAME = ".cns"
 TRUTH_MAP_FILE = "TRUTH_MAP.json"
 NOW_FILE = "NOW.md"
 KNOWLEDGE_FILE = "KNOWLEDGE.md"
+ARCHIVE_MARKER = re.compile(r"^<!--[ \t]*cns:archive[ \t]+(KNOWLEDGE\.[\w.-]+\.md)[ \t]*-->[ \t]*$")
 HARNESS_NOTES_FILE = "HARNESS_NOTES.md"
 LEDGER_DIR = "ledger"
 RUNS_DIR = "runs"
@@ -419,7 +421,7 @@ def _agents_anchor_body() -> str:
         "- Treat `.cns/TRUTH_MAP.json` as an allowlist: run only registered active/baseline/champion methods and cite only verified runs in `.cns/ledger/runs.jsonl`. Place third-party baselines in `base_src/` and one-off probe scripts in `scratch/` (sweep via `cns_lab.py gc`).\n"
         "- Follow `status --track NAME` and `where TEXT` to the evidence. Record launches with `run` or `start`, inspect `compare` before grading `good`, then `verdict`. Check jobs and artifacts before acting. Respect ownership and pauses.\n"
         "- Write new research notes in the user's language and script unless they request another. Preserve quotes, identifiers and raw evidence.\n"
-        "- After every experimental batch, record a `lesson` and update `.cns/KNOWLEDGE.md` with run IDs, the isolated change, metric, probe and runtime deltas, and the scoped conclusion. Replace `track NAME --note` when a decision changes. Keep history in the linked study.\n"
+        "- After each batch, record a `lesson` and revise the relevant answer in `.cns/KNOWLEDGE.md` in place. Link decisive evidence and exceptions. Keep run IDs, isolated changes, metric, probe and runtime deltas in the study. Replace `track NAME --note` when the decision changes.\n"
         "- Log project/server quirks once via `cns_lab.py lesson --kind harness` into `.cns/HARNESS_NOTES.md`."
     )
 
@@ -739,6 +741,7 @@ RECORD_LABELS = {
     "tracks": "Research tracks", "runs": "runs", "latest_hyp": "Latest hypothesis",
     "latest_graded": "Latest graded run", "running": "Running", "unknown": "Check host or PID",
     "exited": "Exited, reconcile", "pending": "Awaiting verdict", "uncited": "Review for knowledge",
+    "since_note": "Research lessons since the last decision note",
     "patch": "Stop stacking tweaks. Test the minimal core or challenge a different premise.",
     "pivot": "Check that the runs test the same claim. On a confirmed plateau, stop tweaks and combine complementary methods or test a wildcard.",
     "scratch": "Scratch Hygiene", "reuse": "Check for reusable scripts before gc.",
@@ -746,9 +749,9 @@ RECORD_LABELS = {
     "groups": "comparison groups", "plateaus": "plateau alerts",
     "lookup": "Use `status --track NAME` for jobs and comparisons, `where TEXT` for evidence and `query --track NAME` for runs.",
     "knowledge": "Research Knowledge Graph", "shared": "Shared findings", "by_track": "By research question",
-    "revise": "Update the relevant finding after every experimental batch. Keep chronology in the study.",
+    "revise": "Revise the current answer in place. Keep the history in the study.",
     "transfer": "Keep conclusions that transfer across studies here, with scope and run IDs.",
-    "findings": "Group findings by track. Keep trade-offs, ruled-out explanations, anomalies and the next discriminating test.",
+    "findings": "For each open question, link the strongest evidence and exception. State the scope and what would change the decision.",
     "harness": "Project Harness Notes", "handoff": "Handoff",
     "traps": "Record recurring environment, data or tooling traps and their fixes. Job details live in the run ledger.",
     "manual": "Keep only shared decisions or external work missing from the ledger here.",
@@ -842,13 +845,36 @@ def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return jobs
 
 
+def _knowledge_lines(root: Path) -> Iterator[tuple[Path, int, str]]:
+    """Stream findings from the index and its explicit, non-recursive sibling archives."""
+    folder = _cns_dir(root)
+    index = folder / KNOWLEDGE_FILE
+    if not index.is_file():
+        return
+    paths = [index]
+    for path in paths:
+        try:
+            if folder.is_symlink() or path.is_symlink() or not path.is_file():
+                raise ValueError("expected a regular local file")
+            with path.open(encoding="utf-8", errors="replace") as fh:
+                for number, line in enumerate(fh, 1):
+                    marker = ARCHIVE_MARKER.match(line)
+                    if marker:
+                        child = folder / marker[1]
+                        if path == index and child not in paths:
+                            paths.append(child)
+                    else:
+                        yield path, number, line
+        except (ValueError, OSError) as exc:
+            print(f"Warning: cannot read {path.name} ({exc})", file=sys.stderr)
+
+
 def _knowledge_staleness_summary(root: Path, runs: list[dict[str, Any]], lessons: list[dict[str, Any]]) -> dict[str, Any]:
     active_runs = [r for r in runs if r.get("status") not in {"archived", "running"}]
     pending_runs = [r["run_id"] for r in active_runs if r.get("verdict") in UNGRADED]
     cited = {ev for lesson in lessons for ev in lesson.get("evidence", [])}
-    kn = _cns_dir(root) / KNOWLEDGE_FILE
-    if kn.is_file():
-        cited.update(re.findall(r"R-\d{8}-\d+", kn.read_text(encoding="utf-8")))
+    for _, _, line in _knowledge_lines(root):
+        cited.update(re.findall(r"R-\d{8}-\d+", line))
     undistilled_runs = [r["run_id"] for r in active_runs if r["run_id"] not in cited and (
         r.get("verdict") in {"good", "bad"} or (r.get("verdict") == "engineer" and r.get("tier") != "L0")
     )]
@@ -1081,6 +1107,8 @@ def cmd_track(args: argparse.Namespace) -> int:
         info = truth.setdefault("tracks", {}).setdefault(name, {})
         if args.note is not None:
             info["note"] = " ".join(args.note.split())
+            # Ledger order distinguishes notes and lessons recorded in the same second.
+            info["note_after_lesson"] = len(_read_jsonl(_ledger_path(root, LESSONS_LEDGER)))
         if args.study is not None:
             study = _resolve_project_path(root, args.study)
             if args.study and (not study.is_file() or not _is_relative_to(study, root)):
@@ -1256,6 +1284,12 @@ def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any
     champ = next((h["id"] for h in reversed(hyps) if h.get("status") == "champion"), None)
     pinned = sum(1 for r in runs if r.get("git_ref") and not r.get("snapshot_evicted"))
     fresh = _knowledge_staleness_summary(root, runs, lessons)
+    # Count against shared ledger positions before narrowing to a single track.
+    since = {n: 0 for n, v in tracks.items() if v.get("note") and isinstance(v.get("note_after_lesson"), int)}
+    for i, item in enumerate(lessons):
+        name = item["track"]
+        if name in since and item["kind"] != "harness" and i >= tracks[name]["note_after_lesson"]:
+            since[name] += 1
     if focus:
         if focus not in names:
             raise ValueError(f"Unknown track '{focus}'. Available: {', '.join(sorted(names))}")
@@ -1272,6 +1306,8 @@ def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any
         info = tracks.get(name, {})
         summaries[name] = {k: info[k] for k in ("note", "study", "updated_at") if info.get(k)}
         summaries[name].update(runs=0, running=[], exited=[], unknown=[], pending=[], uncited=[])
+        if name in since:
+            summaries[name]["lessons_since_note"] = since[name]
     over_patched = []
     for h in hyps:
         info = summaries[h["track"]]
@@ -1281,7 +1317,9 @@ def _status(root: Path, truth: dict[str, Any], focus: str = "") -> dict[str, Any
             info.setdefault("over_patched", []).append(h["id"])
     for lesson in lessons:
         if lesson["kind"] != "harness":
-            summaries[lesson["track"]]["latest_lesson"] = lesson
+            info = summaries[lesson["track"]]
+            info["latest_lesson"] = lesson
+            info.setdefault("latest_by_kind", {})[lesson["kind"]] = lesson
     for job in fresh["running_jobs"]:
         state = job["state"]
         bucket = "running" if state == "RUNNING" else "exited" if state.startswith("EXITED") else "unknown"
@@ -1380,9 +1418,11 @@ def _render_now_auto_section(root: Path, truth: dict[str, Any], focus: str = "")
             lines.append(f"- {t['latest_hyp']} · {info['latest_hyp']}")
         if info.get("latest_graded"):
             lines.append(f"- {t['latest_graded']} · {info['latest_graded']}")
-        if focus and info.get("latest_lesson"):
-            item = info["latest_lesson"]
-            lines.append(f"- {item['kind']} · {item['summary']} [{', '.join(item['evidence'])}]")
+        if info.get("lessons_since_note"):
+            lines.append(f"- {t['since_note']} · {info['lessons_since_note']}")
+        if focus:
+            for item in info.get("latest_by_kind", {}).values():
+                lines.append(f"- {item['kind']} · {item['summary']} [{', '.join(item['evidence'])}]")
         for key in ("running", "unknown", "exited", "pending", "uncited"):
             ids = info[key]
             if not ids:
@@ -2445,31 +2485,46 @@ def cmd_where(args: argparse.Namespace) -> int:
         "metrics", "hyp", "hyps", "hypothesis", "hypotheses", "quarantine",
     }
     if keyword:
-        def hit(source: str, text: str, track: str = "") -> None:
-            if q in f"{source} {track} {text}".lower():
-                evidence.append(dict(source=source, track=track, text=text))
+        # Give each source and lesson kind a turn before a long series fills the preview.
+        groups: dict[str, list[dict[str, Any]]] = {}
 
-        notes = {_cns_dir(root) / f: "" for f in (KNOWLEDGE_FILE, HARNESS_NOTES_FILE)}
+        def hit(source: str, text: str, track: str = "", group: str = "track") -> None:
+            if q in f"{source} {track} {text}".lower():
+                item: dict[str, Any] = dict(source=source, track=track, text=text)
+                if group == "archive":
+                    item["archived"] = True
+                groups.setdefault(group, []).append(item)
+
+        notes = {_cns_dir(root) / HARNESS_NOTES_FILE: ""}
         for name, info in truth.get("tracks", {}).items():
             study = info.get("study", "")
             hit("track", f"{info.get('note', '')} {study}".strip(), name)
             path = _resolve_project_path(root, study)
             if study and _is_relative_to(path, root) and path.suffix.lower() == ".md":
                 notes[path] = name
-        for i, lesson in enumerate(lessons, 1):
-            refs = " ".join(filter(None, [lesson.get("hyp_id"), *lesson.get("evidence", [])]))
-            hit(f".cns/ledger/lessons.jsonl:{i}", f"{lesson['kind']} {lesson['summary']} {refs}", lesson["track"])
+        indexed = set()
+        for path, number, line in _knowledge_lines(root):
+            indexed.add(path)
+            if q in line.lower():
+                group = "current" if path.name == KNOWLEDGE_FILE else "archive"
+                hit(f"{CNS_DIRNAME}/{path.name}:{number}", line.strip(), notes.get(path, ""), group)
         for path, name in notes.items():
-            if path.is_file():
+            if path not in indexed and path.is_file():
                 with path.open(encoding="utf-8", errors="replace") as fh:
                     for i, line in enumerate(fh, 1):
                         if q in line.lower():
-                            hit(f"{_rel_or_abs(path, root)}:{i}", line.strip(), name)
+                            hit(f"{_rel_or_abs(path, root)}:{i}", line.strip(), name, "study" if name else "harness")
+        for i in range(len(lessons), 0, -1):
+            lesson = lessons[i - 1]
+            refs = " ".join(filter(None, [lesson.get("hyp_id"), *lesson.get("evidence", [])]))
+            hit(f".cns/ledger/lessons.jsonl:{i}", f"{lesson['kind']} {lesson['summary']} {refs}",
+                lesson["track"], lesson["kind"])
         states = {job["run_id"]: job["state"] for job in _running_jobs_status(runs)}
         for r in reversed(runs):
             fields = ("hyp_id", "method_id", "data_id", "tier", "verdict", "notes")
             state = states.get(r["run_id"], r.get("status"))
-            hit(r["run_id"], f"{state} " + " ".join(str(r[k]) for k in fields if r.get(k)), r["track"])
+            hit(r["run_id"], f"{state} " + " ".join(str(r[k]) for k in fields if r.get(k)), r["track"], "run")
+        evidence = [item for row in zip_longest(*groups.values()) for item in row if item is not None]
     matches["evidence"] = evidence
 
     if args.json:
@@ -2515,6 +2570,8 @@ def cmd_where(args: argparse.Namespace) -> int:
         print(f"Evidence ({len(evidence)} matches, use --json for full text):")
         for item in evidence[:12]:
             label = f"[{item['track']}] " if item["track"] else ""
+            if item.get("archived"):
+                label += "[archive] "
             start = max(0, item["text"].lower().find(q) - 70)
             print(f"  - {label}{item['source']} · {item['text'][start:start + 200]}")
     if not found_any:
@@ -3332,7 +3389,7 @@ def cmd_lesson(args: argparse.Namespace) -> int:
     if unknown_ev:
         print(f"  [WARN] Evidence run_id(s) not found in runs.jsonl: {', '.join(unknown_ev)}")
     if args.kind != "harness":
-        print("  Tip: keep .cns/KNOWLEDGE.md distilled after this batch so future sessions absorb this finding.")
+        print("  Review the current answer in .cns/KNOWLEDGE.md against this finding. Keep details in the study.")
     return 0
 
 
@@ -3641,7 +3698,7 @@ def _run_verification(root: Path) -> tuple[bool, list[str], list[str]]:
     if fresh["pending_verdict_runs"]:
         warnings.append(f"Ungraded runs still 'pending': {', '.join(fresh['pending_verdict_runs'][-6:])}")
     if fresh["undistilled_runs"]:
-        warnings.append(f"Graded runs missing from lessons and .cns/KNOWLEDGE.md: {', '.join(fresh['undistilled_runs'][-6:])}")
+        warnings.append(f"Graded runs missing from lessons and indexed findings: {', '.join(fresh['undistilled_runs'][-6:])}")
     for job in fresh["running_jobs"]:
         if "EXITED" in job["state"]:
             warnings.append(f"Async run '{job['run_id']}' (pid={job['pid']}) has exited — finalize via 'cns_lab.py verdict --run-id {job['run_id']} ...'.")

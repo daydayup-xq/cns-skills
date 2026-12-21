@@ -30,6 +30,105 @@ def _run_cli(root: Path, *argv: str) -> tuple[int, str, str]:
 
 
 class TestCnsLab(unittest.TestCase):
+    def test_curated_history_keeps_coverage_without_polluting_current_claims(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def cli(*args: str) -> str:
+                rc, out, err = _run_cli(root, *args)
+                self.assertEqual(rc, 0, err)
+                return out
+
+            cli("init", "--phase", "Survey", "--primary-metric", "bias:lower")
+            def record() -> str:
+                return json.loads(cli("record", "--metric", "bias=1", "--verdict", "good", "--json"))["run_id"]
+
+            moved, incidental = record(), record()
+            index = root / ".cns/KNOWLEDGE.md"
+            history = index.with_name(f"KNOWLEDGE.測定-{incidental}.md")
+            history.write_text(f"drift was negligible 依据{moved}测得\n", encoding="utf-8")
+            (root / "study.md").write_text(f"drift plan {incidental}\n", encoding="utf-8")
+            cli("track", "main", "--study", "study.md", "--note", "Check drift again")
+            for i in range(15):
+                cli("lesson", "--kind", "confirmed", "--summary", f"drift trial {i}")
+            cli("lesson", "--kind", "ruled_out", "--summary", "drift under load")
+            def status() -> list[str]:
+                return json.loads(cli("status", "--json"))["undistilled_runs"]
+
+            self.assertEqual(status(), [moved, incidental])
+            index.write_text("drift depends on load\n" + f"<!-- cns:archive {history.name} -->\n" * 2, encoding="utf-8")
+            saved = {p: p.read_bytes() for p in (index, history)}
+            self.assertEqual(status(), [incidental])
+            # A run ID in the archive filename is metadata, even when the file is missing.
+            for hit in json.loads(cli("where", incidental, "--json"))["evidence"]:
+                self.assertNotIn("cns:archive", hit["text"])
+            verification = cli("verify")
+            self.assertIn(incidental, verification)
+            self.assertNotIn(moved, verification)
+            out = cli("where", "drift")
+            for snippet in ("drift depends on load", "drift trial 14", "drift under load", "drift plan",
+                            "[archive]", "drift was negligible"):
+                self.assertIn(snippet, out)
+            self.assertLess(out.index("drift depends on load"), out.index("drift was negligible"))
+            hits = json.loads(cli("where", "drift", "--json"))["evidence"]
+            archived = [e for e in hits if e.get("archived")]
+            self.assertEqual([e["source"] for e in archived], [f".cns/{history.name}:1"])
+            self.assertEqual(len(hits), 20)
+            self.assertNotIn("drift was negligible", cli("lineage", "--full"))
+            self.assertEqual(saved, {p: p.read_bytes() for p in saved})
+            history.unlink()
+            self.assertEqual(status(), [moved, incidental])
+
+    def test_history_is_explicit_local_and_non_recursive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(_run_cli(root, "init")[0], 0)
+            cns = root / ".cns"
+            secret = root / "KNOWLEDGE.unlisted.md"
+            secret.write_text("unlisted material", encoding="utf-8")
+            (cns / secret.name).write_bytes(secret.read_bytes())
+            history = cns / "KNOWLEDGE.old.md"
+            history.write_text(f"<!-- cns:archive {secret.name} -->\n", encoding="utf-8")
+            alias = cns / "KNOWLEDGE.alias.md"
+            try:
+                alias.symlink_to(secret)
+            except OSError:
+                pass  # Unprivileged Windows can still test traversal and nested links.
+            (cns / "KNOWLEDGE.md").write_text(
+                f"<!-- cns:archive {history.name} -->\n<!-- cns:archive ../{secret.name} -->\n"
+                f"<!-- cns:archive {alias.name} -->\n<!-- cns:archive {secret} -->\n", encoding="utf-8")
+            rc, out, err = _run_cli(root, "where", "unlisted material", "--json")
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(json.loads(out)["evidence"], [])
+
+    def test_track_note_and_citation_coverage_are_independent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def cli(*args: str) -> str:
+                rc, out, err = _run_cli(root, *args)
+                self.assertEqual(rc, 0, err)
+                return out
+
+            cli("init", "--phase", "Review", "--primary-metric", "cost:lower")
+            cli("track", "main", "--note", "Assume constant costs")
+            cli("track", "other", "--note", "Independent study")
+            run = json.loads(cli("record", "--metric", "cost=3", "--verdict", "bad", "--json"))
+            cli("lesson", "--kind", "ruled_out", "--summary", "Variable fees", "--evidence", run["run_id"])
+            cli("lesson", "--kind", "anomaly", "--summary", "Weekend closure")
+            cli("lesson", "--kind", "confirmed", "--summary", "Base fee stable")
+            cli("lesson", "--kind", "harness", "--summary", "Cache miss")
+            cli("track", "main", "--study", ".cns/KNOWLEDGE.md")
+            view = json.loads(cli("status", "--json"))
+            self.assertEqual(view["undistilled_runs"], [])
+            self.assertEqual(view["track_summary"]["main"]["lessons_since_note"], 3)
+            self.assertEqual(view["track_summary"]["other"]["lessons_since_note"], 0)
+            details = cli("status", "--track", "main")
+            for snippet in ("Variable fees", "Weekend closure", "Base fee stable", "Assume constant costs"):
+                self.assertIn(snippet, details)
+            self.assertNotIn("Cache miss", details)
+            self.assertNotIn("Weekend closure", cli("status", "--track", "other"))
+            cli("track", "main", "--note", "Separate fees from closures")
+            self.assertEqual(json.loads(cli("status", "--json"))["track_summary"]["main"]["lessons_since_note"], 0)
+
     def test_record_language_is_local_and_does_not_translate_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
