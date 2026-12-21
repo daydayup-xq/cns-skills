@@ -8,3 +8,7 @@ __pycache__/
 dist/
 *.tmp
 *.bak
+
+site/node_modules/
+site/dist/
+site/.generated/
