@@ -1,8 +1,8 @@
 # Zero-Context Triple-Lens Independent Review
 
-Builders fall in love with their own code, jargon, and sunk cost. At high-leverage inflection points—**(1) major direction / novelty sign-off**, **(2) promoting a candidate to Champion / `L2`**, and **(3) final ablation & attribution verification**—run an independent review from a **clean, zero-context window**.
+Use a fresh context to review a major direction or novelty claim, a promotion to Champion or `L2`, or final attribution. These are decision points. The review covers the decision at hand.
 
-Skip immediately whenever the user explicitly overrides review.
+For a direction recheck, use the latest user-approved goal and exit criterion, recent choices and primary evidence including contrary results. Withhold the builder’s preferred next step until the reviewer answers “Starting afresh, where would you invest next, and which assumption could reverse that choice?” Compare with the plan. Reuse the review until material evidence or goals change. Respect delegated authority and skip review on explicit override.
 
 ---
 
@@ -18,9 +18,10 @@ Skip immediately whenever the user explicitly overrides review.
 > **Autonomous / Overnight Rule**: Never stall an autonomous or unattended run waiting for manual Tier 1 human switching—fall back automatically to Tier 2 or Tier 3 and keep moving.
 
 ### Artifact Packet (Pass ONLY This — No Chat History)
-1. **North Star Thesis & Current Phase Focus** (copied from top of `.cns/NOW.md`).
+1. **Research goal and current phase** from `.cns/NOW.md` or the study record. Share only authorized material.
 2. **Item Under Review**:
-   - *For Ideation Review* supply the complete candidate set, four-part hypothesis cards, pairwise selection rationale, evidence of the limitation and literature search summary.
+   - *For Ideation Review* supply all candidates, their four-part descriptions, pairwise rationale, evidence of the limitation and literature summary.
+   - *For other research* supply the argument or source material, its provenance and the strongest conflicting evidence.
    - *For Promotion / Ablation Review*: `cns_lab.py lineage` output, relevant `.cns/runs/<run_id>/manifest.json` + `metrics.json`, core code diff (`git diff` / `.cns/runs/<run_id>/code.patch`), and `.cns/KNOWLEDGE.md`.
 
 ---
@@ -36,7 +37,7 @@ on its own merits under THREE separate lenses. Be blunt, objective, and concrete
 <paste North Star Thesis, Current Phase Focus, Phase Exit Criterion, Non-Goals>
 
 ### Artifact Under Review
-<paste hypothesis card(s) OR lineage + verified run manifests/metrics + core code diff>
+<paste the relevant evidence from the artifact packet>
 
 ---
 
@@ -45,7 +46,7 @@ on its own merits under THREE separate lenses. Be blunt, objective, and concrete
 #### Lens 1 — High-School Clarity & Anti-Jargon Audit (PASS / REVISE / REJECT)
 Read as an intelligent outsider who refuses to be impressed by big words:
 1. Plain translation: Strip away every buzzword and restate in ONE plain sentence what
-   this idea/method literally changes in code or math.
+   changes in the proposed approach, interpretation or argument.
 2. Jargon & defensive tone check: Flag coined acronyms, stacked adjectives ("adaptive
    hierarchical unified..."), or defensive hedging that hides a thin tweak.
 3. North-Star alignment: Does this directly advance the stated North Star Thesis and
@@ -55,25 +56,24 @@ Read as an intelligent outsider who refuses to be impressed by big words:
 Read as a bold first-principles scientist hunting for real breakthroughs:
 For ideation, require 3–5 distinct candidates including 1–2 wildcards that challenge basic assumptions.
 Return REVISE if the quota, distinct premises, learning from wildcard failure or pairwise rationale is missing.
-1. Patch-stacking check: Is this bolting yet another loss/regularizer/knob onto a
-   bloated pipeline instead of fixing the root cause?
-2. Subtraction challenge: What half of this change could be deleted while keeping the
-   core signal? Is there a simpler or bolder way to test the exact same core premise?
-   (Respect tasks where the phenomenon genuinely requires realistic scale or multi-hour
-   convergence—do not demand under-converged toy proxies.)
-3. Novelty & data ambition: Does this genuinely differ from obvious prior work? Is the
-   experimental scope artificially shrunk to convenient local datasets instead of what
-   the scientific claim truly demands?
+1. Which assumption survives every change? Do added assumptions or steps address
+   the underlying problem?
+2. What could be removed while preserving the key result? Would a simpler or bolder
+   comparison distinguish the competing explanations? Allow the scale, time and
+   conditions required to observe the phenomenon.
+3. What distinguishes this from prior work? Do the available materials cover the
+   stated claim or has convenience narrowed the question?
 
 #### Lens 3 — Empirical Rigor, Attribution & Integrity Audit (PASS / REVISE / REJECT)
 Read as a ruthless top-conference area chair checking the claim-artifact chain:
-1. Mechanism-evidence fit: Do the reported metrics and intermediate probes actually
-   support the claimed causal mechanism, or could the gain stem from leakage,
-   inconsistent eval scripts, cherry-picked slices, or unattributed side effects?
-2. Code-method alignment: Does the evaluated code diff actually implement what the
-   method description claims?
-3. Verdict & trade-off honesty: Are regressions, negative findings, and evidence tier
-   limits (`L0/L1/L2`) stated plainly without overclaiming?
+1. Which competing explanations still fit the evidence? Check shared sources, selection,
+   inconsistent measurements, leakage and confounding. Try known counterexamples
+   against any proposed revision.
+2. Do the original sources or argument support the claims? For computations, check that
+   the code implements the stated method, the probes support the claimed mechanism,
+   new components and losses have a purpose, and the comparison allows convergence.
+3. Are regressions, negative findings and limits of the evidence stated plainly?
+   Check `L0/L1/L2` evidence tiers for computational experiments.
 
 ---
 
@@ -84,6 +84,6 @@ Read as a ruthless top-conference area chair checking the claim-artifact chain:
    - Lens 2 (Occam & Ambition): PASS | REVISE | REJECT
    - Lens 3 (Rigor & Integrity): PASS | REVISE | REJECT
    - **Overall Decision**: `ACCEPT` | `REVISE` | `SUBTRACT_OR_PIVOT` | `REJECT`
-3. **Blocking Issues** (cite exact file/metric/quote -> concrete diagnosis -> minimal fix or decisive experiment).
+3. **Blocking Issues**. Cite exact evidence and a minimal fix or decisive test for unmet requirements, threats to validity or objections that could change this decision. Separate optional tests for stronger claims.
 4. **One Bolder Alternative** (if the current approach looks incremental, propose one cleaner or more fundamental hypothesis worth testing).
 ```

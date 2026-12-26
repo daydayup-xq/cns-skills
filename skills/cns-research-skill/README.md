@@ -6,9 +6,21 @@ Keep one shared project and follow each research question from decision to evide
 
 Every [Crazy Scientist exploration round](references/scientist-ideation.md) requires 3–5 distinct candidates including 1–2 wildcards that challenge a basic assumption. The agent compares them pairwise before committing compute, even if the budget covers only one experiment. Record the rationale in the study so another researcher can challenge the selection.
 
+For texts, observations and proofs, link the exact source, field record, derivation or counterexample in the existing study. For new work without records, use one study note in the project's normal format when writing is authorized. A read-only analysis can hand off in the reply. Apply the following workspace rules to computational work, including the computational part of a mixed study.
+
+## Workspace rules
+
+Run `python3 <skill_dir>/scripts/cns_lab.py <command>` from the project root. Use `--help` for options and `--json` for complete results.
+
+- For new computational workspaces, agree once on thesis, phase, exit test, environment (default `uv`) and WandB. Use `init --scaffold`. Preserve existing environments, paths and study records when adopting a project.
+- Pin the thesis, phase, exit criterion, non-goals and environment in `TRUTH_MAP.json`. Check each hypothesis and major run against them. Raise a `THESIS / PHASE PIVOT` before a change. Use `phase` only with explicit agreement.
+- Consult `status` or `where` before using data, code or metrics. Check live jobs with `status --track NAME`. Before dependent work, reconcile exits, pending verdicts and missing findings you own. Triage unknown paths, register assets, keep variants in configs and use only registered active, baseline or champion methods.
+- Follow the user's own language and script unless asked otherwise, regardless of pasted material. Preserve prior entries. If headings would differ, localize values from `render --labels` in `.cns/labels.json` before the next authorized write.
+- Distinguish shared findings from track findings. Use `lesson --kind harness` for reusable operational issues. When a decision changes, replace the track note with the finding or blocker, next decisive check and its implications. Keep chronology in the study.
+
 ## Research tracks
 
-Single-study work uses `main` automatically. The agent asks once when a separate question needs its own success criterion. A new method testing the same claim stays in place.
+Single-study work uses `main` automatically. A different method, dataset or scale testing the same claim stays in place. When a question has an independent success criterion and no matching study, explain the distinction briefly and ask once in the user's language whether to open a new track. Record and honor the choice. Without agreement, keep the structure unchanged and continue independent authorized work.
 
 Use `hyp add --track quality` on the first hypothesis of an agreed study. Children inherit a common track. Runs follow `--hyp`. A joint test with `--kind cross --parent H04,H09` records both parents. Mixed tracks default to `main`.
 
@@ -40,7 +52,7 @@ Use one current answer per question. When evidence conflicts, identify which com
 
 `status --track NAME` shows the latest confirmation, exclusion and anomaly separately. After a `track NAME --note` write, `lessons_since_note` counts subsequent research lessons on that track, even when all runs are cited. Existing notes without this checkpoint have no count. This is a reminder to read the evidence. The CLI cannot decide whether a conclusion still holds. Use the same principle for sources or arguments without a run ledger.
 
-Keep the current answer, scope and decisive references in `.cns/KNOWLEDGE.md`. To shorten a long index, preserve older findings in a sibling file such as `KNOWLEDGE.survey.md` and add this line to the index:
+Keep the current answer, scope and decisive references in `.cns/KNOWLEDGE.md`. When an answer becomes a running log, consolidate it during the next authorized update. Replace repeated support with a link. Retain conflicting evidence beside the claim. Preserve displaced detail in the study or a sibling file such as `KNOWLEDGE.survey.md` and register each sibling in the index:
 
 ```markdown
 <!-- cns:archive KNOWLEDGE.survey.md -->

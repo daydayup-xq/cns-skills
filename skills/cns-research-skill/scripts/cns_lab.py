@@ -421,7 +421,7 @@ def _agents_anchor_body() -> str:
         "- Treat `.cns/TRUTH_MAP.json` as an allowlist: run only registered active/baseline/champion methods and cite only verified runs in `.cns/ledger/runs.jsonl`. Place third-party baselines in `base_src/` and one-off probe scripts in `scratch/` (sweep via `cns_lab.py gc`).\n"
         "- Follow `status --track NAME` and `where TEXT` to the evidence. Record launches with `run` or `start`, inspect `compare` before grading `good`, then `verdict`. Check jobs and artifacts before acting. Respect ownership and pauses.\n"
         "- Write new research notes in the user's language and script unless they request another. Preserve quotes, identifiers and raw evidence.\n"
-        "- After each batch, record a `lesson` and revise the relevant answer in `.cns/KNOWLEDGE.md` in place. Link decisive evidence and exceptions. Keep run IDs, isolated changes, metric, probe and runtime deltas in the study. Replace `track NAME --note` when the decision changes.\n"
+        "- After each batch, record a `lesson`. Keep run IDs, isolated changes, metric, probe and runtime deltas in the study. Revise the current answer in `.cns/KNOWLEDGE.md` only when the conclusion, scope, decisive evidence or strongest exception changes. Replace `track NAME --note` when the decision changes.\n"
         "- Log project/server quirks once via `cns_lab.py lesson --kind harness` into `.cns/HARNESS_NOTES.md`."
     )
 
@@ -3389,7 +3389,7 @@ def cmd_lesson(args: argparse.Namespace) -> int:
     if unknown_ev:
         print(f"  [WARN] Evidence run_id(s) not found in runs.jsonl: {', '.join(unknown_ev)}")
     if args.kind != "harness":
-        print("  Review the current answer in .cns/KNOWLEDGE.md against this finding. Keep details in the study.")
+        print("  Check .cns/KNOWLEDGE.md. Revise only changed conclusions, scope, key evidence or exceptions. Keep details in the study.")
     return 0
 
 

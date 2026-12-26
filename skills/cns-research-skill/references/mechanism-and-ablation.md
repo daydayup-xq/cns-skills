@@ -16,7 +16,7 @@ Tag every recorded run (`--tier`) by the strength of evidence it provides, match
 
 Verify core premises at L0/L1 before spending full-scale multi-seed L2 compute. Never reject an idea on an under-converged proxy. Allow the scale and training horizon needed for its predicted signal to emerge.
 
-Choose the smallest test that preserves the mechanism. A frozen representation can screen a readout cheaply, but a training objective may also change that representation. Before recommending the objective, train a matched baseline and candidate end to end on one representative model. Hold the evaluation population, initialization policy and budget fixed where possible. State which settings remain untested.
+Choose the smallest test that preserves the mechanism. A frozen representation can screen a readout cheaply, but a training objective may also change that representation. Before recommending a training change, train the candidate and the simplest matched baseline end to end on a representative model in the intended regime. Report disagreements with proxies. Hold the evaluation population, initialization policy and budget fixed where possible. State which settings remain untested.
 
 ---
 
@@ -36,15 +36,15 @@ Choose the smallest test that preserves the mechanism. A frozen representation c
 
 **Before grading any winning run `good`** (especially an unexpectedly huge jump — *too-good-to-be-true tripwire*):
 1. Choose a comparable reference with `query --track NAME`, run `cns_lab.py compare <candidate> --against <matched_run_id>` and inspect metric deltas, runtime ratio, eval-hash match, and `code.patch`.
-2. Verify zero data leakage, target/test-stat bleed, or evaluation shortcuts (run a quick label-shuffle or leak sanity check if the jump looks suspicious), and confirm gains are not hidden compute/step inflation.
+2. Inspect the actual split, steps and trade-offs even within a comparison group. Verify zero data leakage, target/test-stat bleed, or evaluation shortcuts (run a quick label-shuffle or leak sanity check if the jump looks suspicious), and confirm gains are not hidden compute/step inflation.
 
-After each substantive run or batch, grade the run (`cns_lab.py verdict --run-id <R-...> --verdict ...`) and update its hypothesis (`cns_lab.py hyp update --id <Hxx> --verdict ...`):
+Execution failures leave the scientific question open. Check artifacts, then grade each substantive run or batch (`cns_lab.py verdict --run-id <R-...> --verdict ...`) and update its hypothesis (`cns_lab.py hyp update --id <Hxx> --verdict ...`).
 
 - **`good`**: clear empirical win or confirmed premise supporting advancement to the next stage or Champion contention.
 - **`engineer`**: the underlying mechanism or intermediate probe shows genuine promise, but a specific, diagnosable implementation, optimization, or coupling issue holds back the aggregate score. Fix the root cause and **re-run under the same `hyp_id` (new `run_id`)** so bug/OOM fixes do not bloat the hypothesis tree; only spawn a child hypothesis (`--parent Hxx`) for a structural mechanism change.
 - **`bad`**: the core hypothesis is falsified, gains vanish under fair evaluation, or complexity outweighs value. Preserve the failure trace and retire only code owned by this experiment.
 
-**After every experimental batch**, record a `lesson` with run IDs and update the affected section of `.cns/KNOWLEDGE.md`, even when the decision stands. Use this comparison to keep the reasoning recoverable.
+Record each batch in a `lesson` with run IDs. Keep the comparison in the study. Update the current answer only for a change in conclusion, scope, decisive evidence or strongest exception.
 
 > Isolated change → metric, probe and runtime deltas → transferable rule and its limits
 
@@ -54,7 +54,7 @@ Distinguish failed execution, missing conditions and evidence against the hypoth
 
 ## 4. Mechanistic Verification & Ablation as Reverse Method Refinement
 
-Ablation is **not** a passive appendix table—it is the mechanism that turns a working hack into a clean scientific discovery.
+At L0/L1, a matched comparison can support a narrow claim about a whole method. Record exactly what a `good` verdict covers and which effects remain unresolved. Run controls now if they could change the next decision, invalidate the result or establish the mechanism being claimed.
 
 **Do NOT waste compute running full hyperparameter grid searches on heavy baselines.** Instead, focus attribution on three high-signal checks:
 
@@ -62,10 +62,10 @@ Ablation is **not** a passive appendix table—it is the mechanism that turns a 
    - Measure the intermediate quantity predicted in the hypothesis card (e.g., representation rank, gradient cosine alignment, error-slice breakdown, sparsity, attention/routing behavior).
    - If the headline score rises **while the predicted mechanism does NOT move**, do not rationalize it—update your explanation honestly and investigate what actually caused the gain.
 2. **Component Attribution**:
-   - Remove or replace each core component of your proposed method one at a time under aligned evaluation.
+   - At any tier, isolate a component before crediting it with a gain. For multi-component methods, remove or replace each core component individually under matched evaluation before endorsing L2 evidence, promoting a Champion or making a final attribution.
    - Expose regressions on secondary metrics or datasets instead of burying them in one average.
 3. **Minimal Core Subtraction -> Reverse Method Refinement**:
-   - Strip the method down to its strongest mechanism and test whether 80–100% of the gain survives against the same baseline.
+   - When testing simplification, strip the method down to its strongest mechanism and check whether 80–100% of the gain survives against the same baseline. The `OVER-PATCHED` subtraction or pivot rule still applies.
    - If removing secondary losses or auxiliary modules keeps virtually all of the gain (or improves generalization), **reverse-refine the method**:
      - Create a clean `refinement` hypothesis (`--kind refinement`) removing the dead weight.
      - **Keep the previous Champion intact** until the simplified revision empirically proves itself on all affected evaluations (any structural change invalidates prior numbers—never mix pre- and post-change metrics).
