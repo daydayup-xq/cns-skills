@@ -2,6 +2,13 @@
 
 All notable releases of `cns-skills` are documented here.
 
+## Unreleased (2026-12-26) — MIT License, First-Screen Quick Start & Research Skill Hardening
+
+- **Licensing**: switched the entire `cns-skills` suite back to the **MIT License** (personal, academic, teaching, and commercial use all permitted). Bundled `Nimbus Sans` fonts continue under GNU AGPL v3.0 with the Font Embedding Exception (`THIRD_PARTY.md`).
+- **Research Skill (`cns-research-skill`)**: broadened scope to research in any field, kept `.cns/KNOWLEDGE.md` focused with explicit sibling archives (`<!-- cns:archive ... -->`) and independent drift rechecks before reinvesting, and tracked post-note research lessons cleanly.
+- **Documentation & Onboarding**: promoted the one-sentence agent install and copy-paste prompt table to the top of `README.md` and `README.zh-CN.md`, added companion links to [CNS Paper Figure Gallery](https://daydayup-xq.github.io/cns-paper-figure-gallery/), video tutorial / community channels, and Star History charts, and added an optional 1-minute demo / before-after proof guideline to `CONTRIBUTING.md`.
+- **Site Dev Ergonomics**: updated `site/vite.config.ts` to auto-detect sibling `../../cns-paper-figure-gallery` for local `/companion/` previews (retaining legacy fallback).
+
 ## v2.5.0-beta (2026-12-20) — Unified Fig. 1 & Results Figure Suite (`cns-figure-skill`)
 
 - Renamed `cns-results-figure-skill` to **`cns-figure-skill`** (`v2.5.0-beta`) and unified **Mode 1 (Fig. 1 / Conceptual, Mechanism & Architecture Main Figure)** and **Mode 2 (Data-Driven Results Figures)** under one clear Step 0 decision table (`install.py` automatically removes legacy `cns-results-figure-skill` directories on upgrade):

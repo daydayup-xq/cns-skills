@@ -6,12 +6,14 @@
 
 **把上限留给 AI，只把下限锁死。** 四套极简科研 Skill，覆盖实验、顶刊制图与论文写作。
 
-[English](./README.md) · [简体中文](./README.zh-CN.md) · [🤝 赞助伙伴](#-赞助伙伴) · [♡ 支持作者](#-支持作者)
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [🌐 项目官网](https://daydayup-xq.github.io/cns-skills/) · [🚀 一句话安装](#-一句话安装与快速开始) · [🎨 配套 CNS 画廊](https://daydayup-xq.github.io/cns-paper-figure-gallery/) · [📺 视频教程与社区](#-视频教程与社区) · [♡ 支持作者](#-支持作者)
 
+[![Website](https://img.shields.io/website?down_color=lightgrey&label=Website&up_color=2ea44f&up_message=online&url=https://daydayup-xq.github.io/cns-skills/)](https://daydayup-xq.github.io/cns-skills/)
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-orange.svg)](#项目状态)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-8A2BE2.svg)](./LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
-[![支持代理](https://img.shields.io/badge/Agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20Cursor-2A8C6E.svg)](#快速开始)
+[![支持代理](https://img.shields.io/badge/Agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20Cursor-2A8C6E.svg)](#-一句话安装与快速开始)
+[![Stars](https://img.shields.io/github/stars/daydayup-xq/cns-skills?style=social)](https://github.com/daydayup-xq/cns-skills)
 
 <br />
 
@@ -23,7 +25,54 @@
 
 </div>
 
-> **Beta 阶段。** 四套技能均处于 pre-1.0 的持续加固期，接口、CLI 参数与文件布局仍可能随版本变化。如需用于生产环境，请固定 commit 或 tag。
+> **Beta 阶段 · MIT 开源。** 四套技能均已在真实科研中日常使用，采用宽松的 [MIT License](./LICENSE)（学术与商业均可免费使用）；接口与布局在 1.0 前仍可能迭代，生产依赖可固定 commit 或 tag。
+
+---
+
+## 🚀 一句话安装与快速开始
+
+不需要读任何参数，把下面这句话直接发给你正在用的 AI Agent（**Claude Code / Codex / Antigravity / Cursor** 均可）：
+
+```text
+请从 https://github.com/daydayup-xq/cns-skills 帮我安装 CNS Skills 到这台机器，跑一遍自检，并告诉我哪些技能可用。
+```
+
+Agent 会自动 clone、运行 `python3 install.py`、探测环境并完成校验。
+
+### 装完直接抄作业（把下面任意一句发给 Agent）
+
+| 科研场景 | 发给 Agent 的一句话 | 调用技能 |
+|---|---|---|
+| **画顶刊 Fig. 1 主图 / 架构图** | 用 `$cns-figure-skill` 从 CNS 画廊检索对标范式，按 Nature 183mm 宽输出矢量 PDF/SVG/PNG 与可编辑 PPTX。 | `cns-figure-skill` (Mode 1) |
+| **画 Fig. 2–N 实验结果大图** | 用 `$cns-figure-skill` 根据 `analysis/results.csv` 按 Nature 双栏标准画组合结果图，并跑完零警告印刷审计。 | `cns-figure-skill` (Mode 2) |
+| **接管杂乱实验仓库 / 推进消融** | 用 `$cns-research-skill` 先只读扫描这个仓库，标出重复脚本和孤儿结果，确认后再初始化 `.cns/`。 | `cns-research-skill` |
+| **基于成图写论文 / 审稿盲审** | 用 `$cns-writing-skill` 读取 `./figures_final` 的图表说明，校准 Nature 叙事习惯，先定蓝图再分段起草 Results。 | `cns-writing-skill` |
+| **给本地 Skill 体检与剪枝** | 用 `$cns-evolve-skill` 体检本地已装的 Skill，剪掉限制强模型发挥的冗余规则。 | `cns-evolve-skill` |
+
+> **🎨 姊妹开源图库（零门槛网页直达）**：画图前想先看 *Cell / Nature / Science* 真原图怎么排版配色？前往 **[CNS Paper Figure Gallery（13,000+ 张顶刊主图与结果图 · MIT）](https://daydayup-xq.github.io/cns-paper-figure-gallery/)**（[GitHub 仓库](https://github.com/daydayup-xq/cns-paper-figure-gallery)）——支持按学科/色系/版式秒搜，也支持直接把网址扔给 AI 找对标图与 HEX 色卡。
+
+<details>
+<summary><strong>🛠️ 手动命令行安装、依赖说明与进阶参数（展开查看）</strong></summary>
+
+```bash
+git clone https://github.com/daydayup-xq/cns-skills.git
+cd cns-skills
+python3 install.py
+```
+
+指定目标 Agent、单个技能或仅安装到当前项目工作区：
+
+```bash
+python3 install.py --target codex              # 或 claude / antigravity / cursor / agents
+python3 install.py --skill research            # 或 figure / writing / evolve / all
+python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills/
+python3 install.py --uninstall                 # 干净卸载
+```
+
+- `cns-research-skill`、`cns-writing-skill` 与 `cns-evolve-skill` 仅依赖 **Python 3.9+ 标准库**，零三方安装。
+- `cns-figure-skill` 需要 `pip install matplotlib numpy pillow`（`pymupdf` 与 `python-pptx` 均为可选依赖，缺失时温和降级）。
+
+</details>
 
 ---
 
@@ -194,36 +243,9 @@
 
 ---
 
-## 快速开始
+## 安装细节与多项目用法
 
-### 最简单的安装方式，是一句话
-
-不需要读任何参数，直接告诉你正在用的 Agent：
-
-> 把 `https://github.com/daydayup-xq/cns-skills` 里的 CNS Skills 安装到这台机器上，跑一遍自检，然后告诉我哪些技能可用。
-
-Agent 会自己 clone、执行 `python3 install.py`、验证四套技能，并汇报探测到的环境。整个安装就结束了。
-
-如果你想自己动手：
-
-```bash
-git clone https://github.com/daydayup-xq/cns-skills.git
-cd cns-skills
-python3 install.py
-```
-
-`install.py` 会自动探测 **Claude Code**、**Codex**、**Antigravity**、**Cursor** 与 `~/.agents/skills`，也可显式指定环境、单个技能或项目工作区：
-
-```bash
-python3 install.py --target codex              # 或 claude / antigravity / cursor / agents
-python3 install.py --skill research            # 或 figure / writing / evolve / all
-python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills/
-```
-
-**运行环境**
-
-- `cns-research-skill`、`cns-writing-skill` 与 `cns-evolve-skill` 仅依赖 **Python 3.9+ 标准库**，零三方安装。
-- `cns-figure-skill` 需要 `pip install matplotlib numpy pillow`（`pymupdf` 与 `python-pptx` 均为可选依赖，缺失时温和降级）。
+> 完整一键安装命令与高频提问表见顶部 [🚀 一句话安装与快速开始](#-一句话安装与快速开始)。以下补充多 Skill 冲突预防、新老项目接管与子课题分支用法。
 
 ### 只保留一套科研管理 Skill
 
@@ -271,6 +293,23 @@ python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills
 
 ---
 
+## 📺 视频教程与社区
+
+- **抖音实战演示与持续更新**：关注作者抖音 **[晓庆在学习（读博版）↗](https://www.douyin.com/user/MS4wLjABAAAAJ1JAmqyZ45QsjJGThwosaf_tHrKzCD_ygkWyB-0I1no)**，观看终端零剪辑实战录屏、跨模型盲测对比与每月顶刊配图拆解。
+- **姊妹项目联动**：**[CNS Paper Figure Gallery（13,000+ 张 CNS 论文主图与结果图）↗](https://github.com/daydayup-xq/cns-paper-figure-gallery)** · **[在线画廊 ↗](https://daydayup-xq.github.io/cns-paper-figure-gallery/)**
+- **问题反馈与 PR 共建**：遇到跨学科适配、绘图审计或安装边界问题，欢迎直接提 [GitHub Issue](https://github.com/daydayup-xq/cns-skills/issues) 或 PR（提交 PR 欢迎附 1 分钟实战录屏或前后对比图，合并后将在发版日志与教程中署名推荐，详见 [CONTRIBUTING.md](./CONTRIBUTING.md)）。
+
+<!-- 如需展示抖音号 / 微信交流群二维码，将图片放到 assets/douyin-qr.png 与 assets/wechat-group-qr.png 后取消下方注释即可：
+<table>
+  <tr>
+    <td align="center"><b>抖音实战教程</b><br><img src="./assets/douyin-qr.png" width="200" alt="抖音二维码"></td>
+    <td align="center"><b>科研 AI 交流群</b><br><img src="./assets/wechat-group-qr.png" width="200" alt="交流群二维码"></td>
+  </tr>
+</table>
+-->
+
+---
+
 ## ♡ 支持作者
 
 ### 请作者喝杯咖啡 ☕
@@ -292,12 +331,23 @@ python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills
 
 ## 许可协议
 
-本项目采用 [**PolyForm Noncommercial License 1.0.0**](./LICENSE) 发布。
+本项目采用 [**MIT License**](./LICENSE) 开源发布。
 
-- **免费**用于个人学习、学术研究、教学及其他非商业用途。
-- **商业使用**——包括付费产品、SaaS 服务、付费课程及企业内部营利性工作流——须向版权持有人单独获取商业授权。
-- 内置 `Nimbus Sans` 字体仍遵循 AGPL-3.0 及字体嵌入例外条款，详见 [THIRD_PARTY.md](./THIRD_PARTY.md)。
+- **个人学习、学术研究、教学及商业用途**均可自由使用、修改与分发，保留版权声明与许可文件即可。
+- 内置 `Nimbus Sans` 字体仍遵循 GNU AGPL v3.0 及字体嵌入例外条款（嵌入生成的 PDF/SVG/论文不受 AGPL 传染），详见 [THIRD_PARTY.md](./THIRD_PARTY.md)。
 
 ---
 
-[许可协议](./LICENSE) · [内置字体许可说明](./THIRD_PARTY.md) · [参与贡献](./CONTRIBUTING.md) · [更新日志](./CHANGELOG.md)
+## ⭐ Star History
+
+<a href="https://www.star-history.com/#daydayup-xq/cns-skills&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=daydayup-xq/cns-skills&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=daydayup-xq/cns-skills&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=daydayup-xq/cns-skills&type=Date" />
+ </picture>
+</a>
+
+---
+
+[许可协议 (MIT)](./LICENSE) · [内置字体许可说明](./THIRD_PARTY.md) · [参与贡献](./CONTRIBUTING.md) · [更新日志](./CHANGELOG.md) · [配套 CNS 画廊](https://github.com/daydayup-xq/cns-paper-figure-gallery)

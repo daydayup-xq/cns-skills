@@ -353,11 +353,11 @@ function Footer({ t }: { t: Translate }) {
         </div>
       </div>
       <div className="license">
-        <External href={repo + '/blob/main/LICENSE'}>PolyForm Noncommercial 1.0.0</External>
+        <External href={repo + '/blob/main/LICENSE'}>MIT License</External>
         <p>
           {t(
-            'Free for noncommercial use, including academic research and teaching. Commercial use requires a separate license.',
-            '可免费用于学术研究、教学等非商业用途。商业使用须另行获得授权。',
+            'Open source under the MIT License for personal, academic, and commercial use. Bundled Nimbus Sans fonts keep their AGPL-3.0 license with the Font Embedding Exception.',
+            '采用 MIT 开源协议，可免费用于个人学习、学术研究、教学与商业场景。内置 Nimbus Sans 字体遵循 AGPL-3.0 及字体嵌入例外条款。',
           )}
         </p>
       </div>

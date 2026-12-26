@@ -15,6 +15,13 @@ Thank you for helping make **CNS Skills** cleaner, sharper, and universally usef
 4. **Skill Frontmatter Compatibility**:
    - Keep YAML frontmatter keys inside `SKILL.md` restricted to standard fields (`name`, `description`, `license`, `metadata`), with `description <= 1024` characters and **zero `<` or `>` characters**.
 
+## Optional: Showcase Your PR (1-Minute Demo or Before/After Proof)
+
+Great open-source tools grow when other researchers can see a real result in 30 seconds. When submitting a PR that adds a new workflow check, cross-disciplinary figure capability, or bug fix:
+
+1. **Attach concrete evidence in the PR description**: a short (~30–90 s) raw screen recording, a Before/After rendered figure plate (using synthetic data only), or a minimal reproduction transcript showing what problem it solves and what it outputs.
+2. **Optional social credit**: include your GitHub handle (and optionally your Douyin / Bilibili / X handle) if you would like credit when merged improvements are featured in release notes or the maintainer's tutorial walkthroughs.
+
 ## Running Checks Locally
 
 ```bash

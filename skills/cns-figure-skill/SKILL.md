@@ -1,7 +1,7 @@
 ---
 name: cns-figure-skill
 description: "Unified full-manuscript scientific figure skill for Cell, Nature, Science (CNS), sub-journals, and top conferences. Cleanly routes between two dedicated engines sharing one locked palette and writer handoff: Mode 1 (Figure 1, study overview, mechanism, architecture, and graphical abstracts via live CNS Gallery anchoring, orthogonal Visual Language x Compositional Topology routing, optional text-free transparent AI icons, Frontend HTML/CSS/SVG with TrueType Helvetica-metric fonts, vector PDF/SVG/PNG, and on-demand editable PPTX) and Mode 2 (data-driven composite results figures Fig. 2-N in exact-mm Matplotlib/Nimbus Sans vector geometry with Source_Data provenance, optional composite density guidance, semantic icons, and task-native mini-schematics)."
-license: "PolyForm-Noncommercial-1.0.0 (scripts & docs); AGPL-3.0 with font-embedding exception (assets/fonts)"
+license: "MIT (scripts & docs); AGPL-3.0 with font-embedding exception (assets/fonts)"
 metadata:
   version: "2.5.0-beta"
   journals: "Cell, Nature, Science, sub-journals, top conferences"

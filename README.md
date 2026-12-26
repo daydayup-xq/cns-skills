@@ -6,12 +6,14 @@
 
 **Trust the model. Guard only what breaks.** Four minimal skills for experiments, CNS-grade figures, and papers.
 
-[English](./README.md) · [简体中文](./README.zh-CN.md) · [🤝 Sponsor Partners](#-sponsor-partners) · [♡ Support the Author](#-support-the-author)
+[English](./README.md) · [简体中文](./README.zh-CN.md) · [🌐 Website](https://daydayup-xq.github.io/cns-skills/) · [🚀 Quick Start](#-quick-start-one-sentence-install) · [🎨 CNS Figure Gallery](https://daydayup-xq.github.io/cns-paper-figure-gallery/) · [📺 Tutorials & Community](#-video-tutorials--community) · [♡ Support](#-support-the-author)
 
+[![Website](https://img.shields.io/website?down_color=lightgrey&label=Website&up_color=2ea44f&up_message=online&url=https://daydayup-xq.github.io/cns-skills/)](https://daydayup-xq.github.io/cns-skills/)
 [![Status: Beta](https://img.shields.io/badge/Status-Beta-orange.svg)](#project-status)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-8A2BE2.svg)](./LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f.svg)](./LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
-[![Agents](https://img.shields.io/badge/Agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20Cursor-2A8C6E.svg)](#quick-start)
+[![Agents](https://img.shields.io/badge/Agents-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20Cursor-2A8C6E.svg)](#-quick-start-one-sentence-install)
+[![Stars](https://img.shields.io/github/stars/daydayup-xq/cns-skills?style=social)](https://github.com/daydayup-xq/cns-skills)
 
 <br />
 
@@ -23,7 +25,54 @@
 
 </div>
 
-> **Beta software.** All four skills are pre-1.0 and under active hardening. Interfaces, CLI flags, and file layouts may still change between releases; pin a commit if you depend on them in production.
+> **Beta · MIT Open Source.** All four skills are used daily in real research and released under the permissive [MIT License](./LICENSE) (academic and commercial use permitted). Interfaces are pre-1.0; pin a commit or tag if you need a frozen CLI surface.
+
+---
+
+## 🚀 Quick Start (One-Sentence Install)
+
+You do not need to read any flags. Paste this sentence directly into **Claude Code, Codex, Antigravity, or Cursor**:
+
+```text
+Install the CNS Skills from https://github.com/daydayup-xq/cns-skills on this machine, run its self-check, and tell me which skills are available.
+```
+
+The agent clones the repository, runs `python3 install.py`, verifies all four skills, and reports the detected environments.
+
+### Copy-Paste Prompts After Install
+
+| Task | Prompt to Send Your Agent | Skill |
+|---|---|---|
+| **Design a Fig. 1 / mechanism schematic** | Use `$cns-figure-skill` to anchor against the CNS Paper Figure Gallery and assemble a Nature 183mm vector Fig. 1 (PDF/SVG/PNG + editable PPTX). | `cns-figure-skill` (Mode 1) |
+| **Build Fig. 2–N composite result plates** | Use `$cns-figure-skill` to build a Nature double-column composite from `analysis/results.csv` with strict zero-warning print audit. | `cns-figure-skill` (Mode 2) |
+| **Adopt a messy experiment repo** | Use `$cns-research-skill` to scan this repo read-only first, flag duplicate scripts and orphan outputs, and initialize `.cns/` once approved. | `cns-research-skill` |
+| **Draft or blind-review a manuscript** | Use `$cns-writing-skill` on `./figures_final` targeting Nature: align on a blueprint first, verify numbers, and draft Results. | `cns-writing-skill` |
+| **Audit & prune bloated local skills** | Use `$cns-evolve-skill` to audit installed skills for bloat and prune rules that constrain stronger models. | `cns-evolve-skill` |
+
+> **🎨 Companion Inspiration Library (Zero-Install Web App):** Before drawing, browse **13,000+ real *Cell / Nature / Science* main & result figures** with extracted HEX palettes and drop-URL AI search at **[CNS Paper Figure Gallery (MIT)](https://daydayup-xq.github.io/cns-paper-figure-gallery/)** ([GitHub Repo](https://github.com/daydayup-xq/cns-paper-figure-gallery)).
+
+<details>
+<summary><strong>🛠️ Manual CLI Install, Flags & Dependencies (click to expand)</strong></summary>
+
+```bash
+git clone https://github.com/daydayup-xq/cns-skills.git
+cd cns-skills
+python3 install.py
+```
+
+Target a specific agent, single skill, or project workspace:
+
+```bash
+python3 install.py --target codex              # or claude / antigravity / cursor / agents
+python3 install.py --skill research            # or figure / writing / evolve / all
+python3 install.py --workspace /path/to/repo   # installs to <repo>/.agents/skills/
+python3 install.py --uninstall                 # clean removal
+```
+
+- `cns-research-skill`, `cns-writing-skill`, and `cns-evolve-skill` run on **Python 3.9+ standard library only** (zero installs).
+- `cns-figure-skill` uses `pip install matplotlib numpy pillow` (`pymupdf` and `python-pptx` are optional and degrade gracefully).
+
+</details>
 
 ---
 
@@ -194,36 +243,9 @@ One locked `figures_final/palette.json` inherited unchanged from **Mode 1 HTML/S
 
 ---
 
-## Quick Start
+## Installation Details & Multi-Project Usage
 
-### The simplest install is a sentence
-
-You do not need to read any flags. Tell the agent you already use:
-
-> Install the CNS Skills from `https://github.com/daydayup-xq/cns-skills` on this machine, run its self-check, and tell me which skills are available.
-
-The agent clones the repo, runs `python3 install.py`, verifies the four skills, and reports the detected environments. That is the whole setup.
-
-If you prefer to drive it yourself:
-
-```bash
-git clone https://github.com/daydayup-xq/cns-skills.git
-cd cns-skills
-python3 install.py
-```
-
-`install.py` auto-detects **Claude Code**, **Codex**, **Antigravity**, **Cursor**, and `~/.agents/skills`. You can also target one environment, one skill, or a single project workspace:
-
-```bash
-python3 install.py --target codex              # or claude / antigravity / cursor / agents
-python3 install.py --skill research            # or figure / writing / evolve / all
-python3 install.py --workspace /path/to/repo   # installs to <repo>/.agents/skills/
-```
-
-**Dependencies**
-
-- `cns-research-skill`, `cns-writing-skill`, and `cns-evolve-skill` run on **Python 3.9+ standard library only** (zero installs).
-- `cns-figure-skill` uses `pip install matplotlib numpy pillow` (`pymupdf` and `python-pptx` are optional and degrade gracefully).
+> See [🚀 Quick Start (One-Sentence Install)](#-quick-start-one-sentence-install) above for the one-line installer, CLI flags, and prompt cheat sheet. Below are tips for avoiding harness conflicts, adopting brownfield repos, and branching research tracks.
 
 ### Keep one research harness
 
@@ -271,6 +293,23 @@ If you need stability, pin a specific commit or tag.
 
 ---
 
+## 📺 Video Tutorials & Community
+
+- **Live Terminal Walkthroughs & Benchmarks (Douyin)**: Follow **[晓庆在学习（读博版）↗](https://www.douyin.com/user/MS4wLjABAAAAJ1JAmqyZ45QsjJGThwosaf_tHrKzCD_ygkWyB-0I1no)** for unedited end-to-end terminal workflows, multi-model figure blind tests, and monthly CNS figure teardowns.
+- **Companion Open-Source Library**: **[CNS Paper Figure Gallery (13,000+ CNS Hero & Result Plates) ↗](https://github.com/daydayup-xq/cns-paper-figure-gallery)** · **[Live Web Gallery ↗](https://daydayup-xq.github.io/cns-paper-figure-gallery/)**
+- **Issues & PR Co-Creation**: Open a [GitHub Issue](https://github.com/daydayup-xq/cns-skills/issues) or submit a PR! Contributors are encouraged to include an optional 1-minute demo recording or before/after figure plate for credit in release notes and community walkthroughs (see [CONTRIBUTING.md](./CONTRIBUTING.md)).
+
+<!-- Optional QR code slots: drop assets/douyin-qr.png and assets/wechat-group-qr.png and uncomment below:
+<table>
+  <tr>
+    <td align="center"><b>Video Tutorials (Douyin)</b><br><img src="./assets/douyin-qr.png" width="200" alt="Douyin QR"></td>
+    <td align="center"><b>Research AI Community</b><br><img src="./assets/wechat-group-qr.png" width="200" alt="WeChat Group QR"></td>
+  </tr>
+</table>
+-->
+
+---
+
 ## ♡ Support the Author
 
 ### Buy the Author a Coffee ☕
@@ -292,12 +331,23 @@ Tips are completely voluntary and any amount is appreciated. Starring on GitHub,
 
 ## License
 
-Released under the [**PolyForm Noncommercial License 1.0.0**](./LICENSE).
+Released under the [**MIT License**](./LICENSE).
 
-- **Free** for personal use, academic research, teaching, and other noncommercial purposes.
-- **Commercial use** — including paid products, SaaS, paid courses, and internal for-profit workflows — requires a separate commercial license from the copyright holder.
-- Bundled `Nimbus Sans` fonts remain under AGPL-3.0 with the Font Embedding Exception; see [THIRD_PARTY.md](./THIRD_PARTY.md).
+- Free to use, modify, and distribute for **personal, academic, teaching, and commercial** purposes.
+- Bundled `Nimbus Sans` fonts remain under GNU AGPL v3.0 with the Font Embedding Exception (embedding in generated PDFs/SVGs/manuscripts does not place your work under AGPL); see [THIRD_PARTY.md](./THIRD_PARTY.md).
 
 ---
 
-[License](./LICENSE) · [Third-Party Font Notice](./THIRD_PARTY.md) · [Contributing](./CONTRIBUTING.md) · [Changelog](./CHANGELOG.md)
+## ⭐ Star History
+
+<a href="https://www.star-history.com/#daydayup-xq/cns-skills&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=daydayup-xq/cns-skills&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=daydayup-xq/cns-skills&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=daydayup-xq/cns-skills&type=Date" />
+ </picture>
+</a>
+
+---
+
+[License (MIT)](./LICENSE) · [Third-Party Font Notice](./THIRD_PARTY.md) · [Contributing](./CONTRIBUTING.md) · [Changelog](./CHANGELOG.md) · [CNS Figure Gallery](https://github.com/daydayup-xq/cns-paper-figure-gallery)

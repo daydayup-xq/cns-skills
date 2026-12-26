@@ -1,7 +1,7 @@
 ---
 name: cns-research-skill
 description: "Use when starting or resuming research in any field, weighing competing explanations, choosing what to investigate next, or coordinating parallel studies across sessions."
-license: "PolyForm-Noncommercial-1.0.0"
+license: "MIT"
 metadata:
   version: "1.1.0-beta"
   runtime: "Python 3.9+ stdlib (cns_lab.py)"

@@ -5,7 +5,12 @@ import { existsSync, readFileSync, createReadStream } from 'node:fs'
 import { resolve, extname } from 'node:path'
 
 // Preview the companion checkout without writing to it or publishing its dataset.
-const gallery = resolve('../../../projects/cns-paper-figure-gallery')
+const galleryCandidates = [
+  resolve('../../cns-paper-figure-gallery'),
+  resolve('../../../projects/cns-paper-figure-gallery'),
+]
+const gallery =
+  galleryCandidates.find((dir) => existsSync(dir + '/index.html')) ?? galleryCandidates[0]
 const available = existsSync(gallery + '/index.html')
 const mount = ({ middlewares }: { middlewares: Connect.Server }) => {
   if (!available) return

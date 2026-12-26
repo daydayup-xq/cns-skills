@@ -1,7 +1,7 @@
 ---
 name: cns-evolve-skill
 description: "Use when an AI agent skill or harness repeatedly causes friction, misfires, bloat, or stale behavior during real work; when running low-cost offline Dream Consolidation or pruning overgrown user-accumulated skill rules after model upgrades; when evolving installed skills locally (Harness RSI) without overfitting single requests; or when drafting scrubbed, evidence-backed GitHub issues and minimal fix proposals for upstream skill maintainers."
-license: "PolyForm-Noncommercial-1.0.0"
+license: "MIT"
 metadata:
   version: "1.1.0-beta"
   runtime: "Python 3.9+ stdlib (cns_evolve.py)"
