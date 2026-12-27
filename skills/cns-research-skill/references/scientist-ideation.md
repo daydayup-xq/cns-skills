@@ -4,7 +4,7 @@
 
 Find a specific observation, counterexample or unresolved case that the current account handles poorly. Show what fails, under which conditions and on what evidence. Compare failures with successes. Check assumptions, possible errors and primary sources. Use a small example to connect the question, evidence and decision. Tie each explanation to observable differences.
 
-In CNS read `lineage --full` alongside `KNOWLEDGE.md`, including partial signals and failures. Separate comparable results by question, data, tier and evaluation protocol. Before reopening a rejected idea, cite the earlier evidence (run ID for recorded experiments) and explain which premise, evidence or condition changed.
+In CNS start with `lineage --track NAME`. Trace relevant parents with `lineage --hyp ID`, use `where TEXT` for older failures and partial signals, and inspect their evidence. Search `--full` output locally when coverage is uncertain. Separate comparable results by question, data, tier and evaluation protocol. Before reopening a rejected idea, cite the earlier evidence (run ID for recorded experiments) and explain which premise, evidence or condition changed.
 
 ## Explore widely, commit selectively
 

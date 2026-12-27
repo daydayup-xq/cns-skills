@@ -10,10 +10,10 @@ For texts, observations and proofs, link the exact source, field record, derivat
 
 ## Workspace rules
 
-Run `python3 <skill_dir>/scripts/cns_lab.py <command>` from the project root. Use `--help` for options and `--json` for complete results.
+Run `python3 <skill_dir>/scripts/cns_lab.py <command>` from the project root. Use `--help` for options. Filter large JSON or full histories locally before returning results to the model.
 
 - For new computational workspaces, agree once on thesis, phase, exit test, environment (default `uv`) and WandB. Use `init --scaffold`. Preserve existing environments, paths and study records when adopting a project.
-- Pin the thesis, phase, exit criterion, non-goals and environment in `TRUTH_MAP.json`. Check each hypothesis and major run against them. Raise a `THESIS / PHASE PIVOT` before a change. Use `phase` only with explicit agreement.
+- Pin the thesis, phase, exit criterion, non-goals and environment in `TRUTH_MAP.json`. Check each hypothesis and major run against them. Flag a `THESIS / PHASE PIVOT` and record explicitly approved changes together via `phase` with the applicable `--phase-exit` and `--reason`. Keep only study-specific goals and criteria at the top of the linked study. Link shared decisions to their source. Retire conflicting copies, preserving dated history.
 - Consult `status` or `where` before using data, code or metrics. Check live jobs with `status --track NAME`. Before dependent work, reconcile exits, pending verdicts and missing findings you own. Triage unknown paths, register assets, keep variants in configs and use only registered active, baseline or champion methods.
 - Follow the user's own language and script unless asked otherwise, regardless of pasted material. Preserve prior entries. If headings would differ, localize values from `render --labels` in `.cns/labels.json` before the next authorized write.
 - Distinguish shared findings from track findings. Use `lesson --kind harness` for reusable operational issues. When a decision changes, replace the track note with the finding or blocker, next decisive check and its implications. Keep chronology in the study.
@@ -26,39 +26,43 @@ Use `hyp add --track quality` on the first hypothesis of an agreed study. Childr
 
 ```bash
 LAB="python3 <skill_dir>/scripts/cns_lab.py"
-$LAB status                              # Fresh observations across all studies
+$LAB status --brief --track quality      # Current decisions and manual handoff, no job checks
 $LAB status --track quality              # Open work, job logs, findings and matched groups
 $LAB where "sensor drift"                # Registered assets, notes, studies and evidence
-$LAB query --track quality --limit 0     # Every non-archived run in this study
+$LAB lineage --track quality             # Bounded preview with recent exceptions
+$LAB lineage --hyp H07                   # Relevant ancestry, including cross-study parents
 $LAB query --run-id R-20260101-001 --tail-log 40
 ```
 
-An optional note gives meaning to a study even before its first run. Update only what changed. To index older work, use explicit hypothesis IDs or standalone run IDs. Check ownership first. Separate studies may have interleaved runs.
+Start with the preview. Trace earlier failures and competing approaches via `where TEXT` and inspect the relevant study and primary evidence. For exhaustive work, filter `lineage --full --all-lessons` locally or use `--json`. A preview is never proof of absence. `query --track NAME --limit 0` retrieves the entire non-archived run list.
 
-```bash
-$LAB track quality --study docs/calibration.md --note "Paused until an independent sensor is available."
-$LAB track quality --include H02,H07
-```
+`NOW.md` is a saved view. Focused `status` checks the owning host when local, lists open jobs and samples long backlogs. Check logs and artifacts before finalizing. `run` tracks its wrapper through exit. `start` records an external job. Use `verdict ID --exit-code CODE` to import final metrics after exit, then compare before grading. Notes and logs alone keep jobs open. Live local jobs cannot be closed early. Confirm remote or unknown jobs on their owner.
 
-These pointers live in `TRUTH_MAP.json`. Launch manifests and ledger entries retain their original values. Queries show the effective track alongside the original manifest. Untagged records default to `main`.
-
-`status` checks local processes on demand. `NOW.md` is the last saved snapshot. `run` registers the wrapper PID at launch and completes the same record on exit. Use `start` for external jobs. Check the owning host for remote or unconfirmed jobs and verify logs and metrics before finalizing exited jobs. The CLI never resumes a queue.
-
-In `status --json`, `track_summary` separates observed activity from unresolved exits and ungraded results. The legacy `running_jobs` array includes every open launch with its observed state. Scores and plateaus in `comparison_groups` are grouped by track, dataset, tier and evaluation hash. The top-level frontier and plateau summarize a single unambiguous main comparison. Automatic comparisons stay within a group. Explicit comparisons may cross groups for inspection. The phase, Champion and snapshot budget remain shared.
+Register supplied hypothesis, method and data IDs before use. For `run`, `start` or `record`, declare the actual frozen protocol with `--eval ID`. Register and freeze all dependencies, including shared splits, in its file list. Only that list and command determine its protocol fingerprint. A newly unbound run in a registered project remains searchable and skips automatic ranking. A shared project freeze does not identify the selected evaluation. Check the actual commands, splits, track, dataset and tier. Use `compare ID --against RUN_ID` to preserve a particular reference. The default discloses any fallback from project Champion to baseline.
 
 ## Keep decisions recoverable
 
-Use one current answer per question. When evidence conflicts, identify which comparison changed and keep the exception next to the claim. For example, a cheaper process per unit at full load might cost more per day under intermittent use. Both observations belong in the study. The decision depends on the intended workload.
+Prefer the smallest sufficient view. `status --brief [--track NAME]` builds decisions directly from the current records, including the shared handoff. It skips process checks, studies and archives. The saved `NOW.md` shows up to three options per study. Use `status --brief` after an upgrade to bypass stale snapshots. Reserve manual text for shared constraints or missing external work. Use focused live status before acting.
 
-`status --track NAME` shows the latest confirmation, exclusion and anomaly separately. After a `track NAME --note` write, `lessons_since_note` counts subsequent research lessons on that track, even when all runs are cited. Existing notes without this checkpoint have no count. This is a reminder to read the evidence. The CLI cannot decide whether a conclusion still holds. Use the same principle for sources or arguments without a run ledger.
+Maintain the shortlist once through `track`. `NOW.md`, `status` and `where best` share it. Include the use, evidence pointer and decisive limit. Allow ties, controls or no winner. The latest run and the project Champion need not be the local preference. Repeat `--choice` to **replace the set** (300 characters per option, 900 total, 400 for the next action). Omit it to preserve the set. Use `--choice ""` to clear. For example:
 
-Keep the current answer, scope and decisive references in `.cns/KNOWLEDGE.md`. When an answer becomes a running log, consolidate it during the next authorized update. Replace repeated support with a link. Retain conflicting evidence beside the claim. Preserve displaced detail in the study or a sibling file such as `KNOWLEDGE.survey.md` and register each sibling in the index:
-
-```markdown
-<!-- cns:archive KNOWLEDGE.survey.md -->
+```bash
+$LAB track quality --expect REV --choice "Use paired calibration outdoors (study §3). Cold sites untested." --choice "Keep the lab fit as a control (§2)."
 ```
 
-Only declare curated history. Use one marker per plain local `KNOWLEDGE.<name>.md` file (letters, digits, dots, dashes or underscores). Keep the original until you verify the copy, references and `where` results. The CLI never moves files or follows nested markers. Historical run IDs count toward citation coverage in `status` and `verify`. `where` interleaves sources and labels historical hits `[archive]` (`archived: true` in JSON). History stays out of the current handoff. A citation establishes traceability, so check the original source before relying on it.
+Keep the temporary next action separate. A new study can start with `track quality --study docs/calibration.md --note "Check temperature drift"`. Use `--include H02,H07` to index earlier hypotheses or standalone runs after checking ownership. Original manifests remain intact. Newly indexed history requires review.
+
+Review `status --track NAME` and all pages of `status --track NAME --since-note` before acknowledging changes. Use the printed `--page` token to continue. Restart after a revision conflict. Use that revision for `track NAME --expect REV --note "…"` or shortlist changes. Both acknowledge reviewed findings. The final page supplies the revision for a decision update. A first entry without a revision leaves earlier evidence unread. Reconcile conflicts before writing. Use `--pause "reason"` to block new `run` and `start` entries on a track. Only an authorized `--resume` clears the pause. It does not stop existing jobs or control external queues.
+
+Use `knowledge` to list numbered questions and the index revision, then `knowledge LINE` to read one answer or `knowledge TEXT` to search current findings. Follow the printed `--page` token for more. Reuse the question. Keep the answer, scope, strongest exception and source together. Read truncated text at its exact source. A missing match proves nothing.
+
+```bash
+$LAB knowledge --replace 9 --expect REV "**Outdoor calibration** Paired readings work above 5 °C. Frost biased the estimate (study §3, E2)."
+```
+
+Use `--add HEADING_LINE` instead for a distinct question under an existing heading. Explicit `--retire LINE --expect REV` preserves a superseded answer. New projects include an editable block. For earlier projects, enclose only the editable headings and single-line `- **question** answer` entries (600 characters) between `<!-- cns:findings:start -->` and `<!-- cns:findings:end -->` on separate lines. Keep prose and examples outside. Keep the current index within 16 KiB. Merge related findings before adding more. The CLI reserves space for the archive declaration. An already oversized legacy page accepts only decreases in active content, even when it needs its first archive marker. Treat shared rules, quotes and custom layouts as authored material. Never use direct appends to bypass the index limit. Keep full batch history in the ledger and study. At 16 KiB, HARNESS_NOTES.md stops duplicating new harness lessons. All lessons remain searchable through `where`.
+
+The CLI archives replaced lines in `KNOWLEDGE.revisions.md`. Preserve existing markers. For manual migrations, verify displaced text and citations before shortening the index. Declare each local sibling once, e.g. `<!-- cns:archive KNOWLEDGE.survey.md -->`. Only plain local files are read. Nested markers are ignored. `where TEXT` marks historical matches `[archive]`. Trace them to the original before relying on them.
 
 ## Installation
 

@@ -2,6 +2,12 @@
 
 All notable releases of `cns-skills` are documented here.
 
+## Unreleased (2026-12-27) — Research handoffs and evidence retrieval
+
+- Read current options with `status --brief --track NAME` and retrieve a single finding with `knowledge LINE`. Earlier projects can keep their notes read-only or [opt in to managed findings](skills/cns-research-skill/README.md#keep-decisions-recoverable).
+- Preserve earlier answers in searchable history and review new evidence in pages before replacing a study decision. Keep shared goals separate from short-term actions.
+- Check evaluation scope, run ownership and live process state before comparisons or finalization. See the [workspace rules](skills/cns-research-skill/README.md#workspace-rules) for existing runs and new protocols.
+
 ## Unreleased (2026-12-26) — MIT License, First-Screen Quick Start & Research Skill Hardening
 
 - **Licensing**: switched the entire `cns-skills` suite back to the **MIT License** (personal, academic, teaching, and commercial use all permitted). Bundled `Nimbus Sans` fonts continue under GNU AGPL v3.0 with the Font Embedding Exception (`THIRD_PARTY.md`).

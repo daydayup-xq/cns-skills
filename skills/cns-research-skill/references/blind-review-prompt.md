@@ -18,11 +18,11 @@ For a direction recheck, use the latest user-approved goal and exit criterion, r
 > **Autonomous / Overnight Rule**: Never stall an autonomous or unattended run waiting for manual Tier 1 human switching—fall back automatically to Tier 2 or Tier 3 and keep moving.
 
 ### Artifact Packet (Pass ONLY This — No Chat History)
-1. **Research goal and current phase** from `.cns/NOW.md` or the study record. Share only authorized material.
+1. **Approved goal, current phase and exit criterion** for the decision under review. Take study-specific terms from the linked study and shared terms from the project. Share only authorized material.
 2. **Item Under Review**:
    - *For Ideation Review* supply all candidates, their four-part descriptions, pairwise rationale, evidence of the limitation and literature summary.
    - *For other research* supply the argument or source material, its provenance and the strongest conflicting evidence.
-   - *For Promotion / Ablation Review*: `cns_lab.py lineage` output, relevant `.cns/runs/<run_id>/manifest.json` + `metrics.json`, core code diff (`git diff` / `.cns/runs/<run_id>/code.patch`), and `.cns/KNOWLEDGE.md`.
+   - *For Promotion / Ablation Review*: relevant ancestors from `lineage --hyp ID`, matched manifests and metrics, the core code diff and the strongest conflicting evidence from the indexed findings.
 
 ---
 

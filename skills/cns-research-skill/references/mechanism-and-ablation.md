@@ -35,7 +35,7 @@ Choose the smallest test that preserves the mechanism. A frozen representation c
 ## 3. Pre-Accept Leakage Audit, Tri-State Verdicts & Causal Distillation
 
 **Before grading any winning run `good`** (especially an unexpectedly huge jump — *too-good-to-be-true tripwire*):
-1. Choose a comparable reference with `query --track NAME`, run `cns_lab.py compare <candidate> --against <matched_run_id>` and inspect metric deltas, runtime ratio, eval-hash match, and `code.patch`.
+1. Choose a comparable reference with `query --track NAME`, run `cns_lab.py compare <candidate> --against <matched_run_id>` and check the actual protocol, data, budget and selected reference before interpreting metric deltas, runtime ratio and `code.patch`. A shared freeze digest alone cannot establish comparability.
 2. Inspect the actual split, steps and trade-offs even within a comparison group. Verify zero data leakage, target/test-stat bleed, or evaluation shortcuts (run a quick label-shuffle or leak sanity check if the jump looks suspicious), and confirm gains are not hidden compute/step inflation.
 
 Execution failures leave the scientific question open. Check artifacts, then grade each substantive run or batch (`cns_lab.py verdict --run-id <R-...> --verdict ...`) and update its hypothesis (`cns_lab.py hyp update --id <Hxx> --verdict ...`).

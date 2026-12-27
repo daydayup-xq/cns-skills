@@ -126,7 +126,7 @@ class TestCnsLab(unittest.TestCase):
                 self.assertIn(snippet, details)
             self.assertNotIn("Cache miss", details)
             self.assertNotIn("Weekend closure", cli("status", "--track", "other"))
-            cli("track", "main", "--note", "Separate fees from closures")
+            cli("track", "main", "--expect", view["track_summary"]["main"]["revision"], "--note", "Separate fees from closures")
             self.assertEqual(json.loads(cli("status", "--json"))["track_summary"]["main"]["lessons_since_note"], 0)
 
     def test_record_language_is_local_and_does_not_translate_evidence(self) -> None:
@@ -252,7 +252,8 @@ class TestCnsLab(unittest.TestCase):
                 cns_lab._write_jsonl(f, rows)
             saved = {f: f.read_bytes() for f in cns.rglob("*.json*")}
             call("track", "timing", "--include", "H01", "--study", "study.md", "--note", "Paused until July")
-            call("track", "timing", "--note", "Test drift at dawn")
+            revision = json.loads(call("status", "--track", "timing", "--json"))["track_summary"]["timing"]["revision"]
+            call("track", "timing", "--expect", revision, "--note", "Test drift at dawn")
             call("track", "design", "--note", "Design only")
             for f, data in saved.items():
                 if f.name != "TRUTH_MAP.json":
@@ -822,6 +823,7 @@ class TestCnsLab(unittest.TestCase):
                 t.join()
             self.assertEqual(len(set(allocated)), 6)
 
+            self.assertEqual(_run_cli(ws, "register", "method", "--id", "m_h01")[0], 0)
             # Record real L2 run including a metric named `tier` to verify CSV column collision guard (M4)
             rc, out, err = _run_cli(
                 ws,
@@ -960,6 +962,7 @@ class TestCnsLab(unittest.TestCase):
 
             (ws / "src" / "train.py").write_text("MODE = 'v2_at_launch'\n", encoding="utf-8")
             (ws / "scratch" / "probe_once.py").write_text("print('probe')\n", encoding="utf-8")
+            self.assertEqual(_run_cli(ws, "register", "method", "--id", "m2")[0], 0)
             async_log = ws / "outputs" / "async.log"
             async_log.write_text("epoch 1\nCNS_METRIC: acc=0.86\n", encoding="utf-8")
 
@@ -1040,7 +1043,8 @@ class TestCnsLab(unittest.TestCase):
             for i in range(6):
                 (ws / "scratch" / f"tmp_{i}.py").write_text(f"x = {i}\n", encoding="utf-8")
             self.assertEqual(_run_cli(ws, "render")[0], 0)
-            self.assertIn("Scratch Hygiene", (ws / ".cns" / "NOW.md").read_text(encoding="utf-8"))
+            self.assertIn("Scratch Hygiene", _run_cli(ws, "status")[1])
+            self.assertNotIn("Scratch Hygiene", (ws / ".cns" / "NOW.md").read_text(encoding="utf-8"))
             rc, gc_dry, _ = _run_cli(ws, "gc", "--dry-run", "--json")
             self.assertEqual(rc, 0)
             self.assertGreaterEqual(len(json.loads(gc_dry)["would_archive"]), 6)

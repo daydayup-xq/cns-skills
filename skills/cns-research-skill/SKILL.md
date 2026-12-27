@@ -13,9 +13,9 @@ Be ambitious in what you attempt and precise in what you claim. State your best 
 
 ## Recover the question
 
-Recover the goal, phase, exit criterion, boundaries and current decision. Trace the strongest evidence and counterevidence to their sources. Check for shared origins, failed attempts and changes in conditions. Compare the available information and the actual alternative in each test. Before reopening an idea, cite what changed.
+Start with the goal, exit criterion, boundaries and few options still in play. Read one level at a time. Stop when the question is answered. Open a source only for a specific decision, gap or conflict. Check original evidence and counterevidence before relying on a claim. Check for shared origins, failed attempts and changes in conditions. Compare the available information and the actual alternative in each test. Before reopening an idea, cite what changed.
 
-Respect permissions, budgets, pauses and ownership. A plan or an exited process establishes neither authorization nor success. Get agreement before changing the thesis or phase. Reuse the study for the same question. Ask once before splitting off an independent question and honor the answer.
+Respect permissions, budgets, pauses and ownership. A plan or an exited process establishes neither authorization nor success. Reconcile goals and exit criteria with the latest explicit user direction before committing work or briefing a reviewer. A clear user instruction to change the thesis or phase counts as approval. Proposals, temporary priorities and activity alone do not. Clarify only material ambiguities. Reuse the study for the same question. Ask once before splitting off an independent question and honor the answer.
 
 ## Choose where to invest
 
@@ -27,7 +27,7 @@ Respect permissions, budgets, pauses and ownership. A plan or an exited process 
 
 ## Leave a useful record
 
-Use the user's language and script unless asked otherwise. Preserve quotations, identifiers and raw evidence. Reuse the project's records. If none exist and writing is authorized, start one study note. For read-only work, give the handoff in the reply.
+Use the user's language and script unless asked otherwise. Preserve quotations, identifiers and raw evidence. Keep the few live options, current answers by question and supporting history easy to consult separately. These can be sections of one study note. Reuse existing records and write only when authorized. For read-only work, give the handoff in the reply.
 
 Group findings by question and separate claims that can change independently. Distinguish plans, completed actions, observations, interpretations and open questions. Revise an answer in place only if it, its scope, decisive evidence or strongest exception changes. Link that evidence and exception together. At the next authorized write, move accumulated chronology and superseded claims to [searchable history](README.md#keep-decisions-recoverable). Keep failed attempts and prior limits recoverable. Leave the next decision, evidence that could change it, active commitments and blockers. Re-read shared records before editing and preserve unrelated work.
 
@@ -35,8 +35,8 @@ Use [independent review](references/blind-review-prompt.md) for major directions
 
 ## Computational projects
 
-- Follow [workspace rules](README.md). Begin [adoption](references/adopt-existing-project.md) of existing projects with a read-only scan. In CNS, run `python3 <skill_dir>/scripts/cns_lab.py status` and read `.cns/NOW.md`, `KNOWLEDGE.md` and `HARNESS_NOTES.md`. Check jobs, logs, edits and artifacts. Inspect `lineage --full` before exploring or pivoting.
+- Use `python3 <skill_dir>/scripts/cns_lab.py`. For context, use `status --brief --track NAME` or the decisions in `.cns/NOW.md`. Use `knowledge` for the question index, `knowledge LINE` for one answer, `where TEXT` for sources and operational notes. Check live jobs with `status --track NAME`. Before exploring trace the relevant lineage and counterexamples. See [workspace rules](README.md) as needed. Begin [adoption](references/adopt-existing-project.md) with a read-only scan.
 - Respect the `TRUTH_MAP.json` allowlist and registered environment. Freeze evaluations and splits. Keep external baselines in `base_src/` and probes in `scratch/`. Follow [experiment rules](references/mechanism-and-ablation.md). Smoke-test before long runs or after major edits. Isolate parallel work and protect others' jobs.
 - At launch use `run` or `start`. Repair execution under the same hypothesis. Link structural changes to their parents. On `OVER-PATCHED`, stop stacking. Test whether the minimal core retains 80–100% of the gain or pivot. On `PLATEAU DETECTED`, confirm the same claim and comparable tests. Pivot on a confirmed plateau.
 - Establish premises at L0/L1 before multi-seed L2. Never reject an idea on an under-converged proxy. Check artifacts before `verdict`. Before grading `good`, use `compare` against a matched run and check leakage, budget and mechanism. At L0/L1, isolate any claimed component effect and keep controls needed for validity or the next decision. For multi-component methods, ablate each core component before L2 or Champion endorsement or final attribution.
-- Cite verified runs. Reproduction, improvement and completion require fresh `.cns/runs/<id>/metrics.json` and passing `verify`. Reconcile warnings and report gaps. After each batch use `lesson`. Apply the current-answer rule to `KNOWLEDGE.md`. Replace the track note when a decision changes.
+- Cite verified runs. Reproduction, improvement and completion require fresh `.cns/runs/<id>/metrics.json` and passing `verify`. Reconcile warnings and report gaps. Record each batch with `lesson`. For changed answers use [knowledge edits](README.md#keep-decisions-recoverable). After reviewing new evidence replace retained options or the next step via `track NAME --expect REV` with repeated `--choice` or `--note`.
