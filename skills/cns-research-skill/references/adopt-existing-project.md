@@ -6,7 +6,7 @@ When installed into an already-running research repository (accumulated scripts 
 
 ## Step 1 — Read-Only Archaeological Scan
 
-Never move or delete files blindly. Start with a read-only scan:
+Resume an initialized workspace with `status --brief`. For first adoption, only inspect with the bare command below. Adding `--apply`, `--quarantine` or `--tidy` can write to the workspace.
 
 ```bash
 python3 <skill_dir>/scripts/cns_lab.py adopt
@@ -18,8 +18,8 @@ Inspect the scan output and verify directly against the repository to classify e
 |---|---|---|
 | **`CANONICAL`** | The true active entrypoint, model code, dataset path, or evaluation script | Register in `TRUTH_MAP.json` (`register dataset/method/eval`) |
 | **`FROZEN`** | Canonical evaluation script, metric computation, or data split definition | Register and lock SHA-256 via `cns_lab.py freeze` |
-| **`UNVERIFIED_ORPHAN`** | Pre-existing result tables, CSVs, logs, or README numbers lacking code/commit provenance | **Never treat as verified baseline and never inject via `cns_lab.py record`.** Summarize claimed numbers solely in `.cns/KNOWLEDGE.md` tagged `[UNVERIFIED-LEGACY]`, or quarantine if superseded |
-| **`QUARANTINE`** | Superseded scripts (`train_old.py`, `model_v1.py`), stale result dumps, broken forks | Register via `cns_lab.py register quarantine <paths...> --reason "..."` -> auto-added to `.rgignore` (hides from `rg`; `TRUTH_MAP.json` allowlist blocks execution) |
+| **`UNVERIFIED_ORPHAN`** | Results without verifiable provenance | Preserve the source and uncertainty in the study as `[UNVERIFIED-LEGACY]`. Keep these out of the verified ledger. |
+| **`QUARANTINE`** | Confirmed stale paths | `register quarantine <paths...> --reason "..."` excludes matches from standard ripgrep searches. The CLI checks supplied references. Inspect indirect dependencies too. |
 | **`SHARED_DATA`** | Large datasets / checkpoints on local disk or shared server storage | Record exact path, source, and preprocessing script so no future session re-downloads or re-processes |
 
 ### Clarify Only Real Ambiguities Once
@@ -47,7 +47,7 @@ python3 <skill_dir>/scripts/cns_lab.py adopt --apply \
 
 What this guarantees immediately:
 1. Installs managed blocks in `AGENTS.md` (plus one-line `@AGENTS.md` bridges in `CLAUDE.md` and `GEMINI.md` without overwriting existing project instructions).
-2. Writes all quarantined paths into `.rgignore` (git tracking stays untouched, while `rg`/agent search physically skips stale clutter).
+2. Writes search exclusions into `.rgignore` without changing Git tracking.
 3. Creates `.cns/NOW.md`, `.cns/KNOWLEDGE.md`, `.cns/TRUTH_MAP.json`, and `.cns/HARNESS_NOTES.md`.
 
 ### Mode B: Tidy Archive (Only After Explicit User Confirmation)
@@ -60,14 +60,14 @@ Use when the researcher wants the directory itself cleaned up:
 3. Quarantined files move cleanly into `_archive/legacy_<YYYYMMDD>/` with a reversible `ARCHIVE_MAP.json`, and `_archive/` is automatically shielded in `.rgignore`.
 
 - **Canonical Layout for New Assets (Zero Disruption to Legacy Trees)**:
-  - Keep existing code paths untouched under Overlay mode, but place any **newly added** third-party repos/baselines in `base_src/`, reusable prep/probes in canonical data/eval modules (config- or flag-driven—never clone `train_v2.py`), and one-off inspection scripts in `scratch/` (attached via `--attach` when relevant and periodically swept with `cns_lab.py gc`).
+  - Preserve existing paths. Follow the [registry and layout guidance](../README.md#register-and-reuse-data) for new assets. Keep one-off probes in `scratch/` and attach reviewed scripts at launch.
   - Record the existing Python/conda environment via `--env-cmd` (or default to `uv` for brand-new environments) so future sessions never launch the wrong interpreter.
 
 ---
 
 ## Step 3 — Anchor the Baseline & Distill Existing History
 
-1. Register all canonical datasets, active/baseline methods, and frozen evaluation files via `cns_lab.py register ...`.
-2. Only if prior runs have **verifiable logs/WandB artifacts tied to a known code state**, record them via `cns_lab.py record`. Never put unverified legacy numbers into `runs.jsonl`; document them in `.cns/KNOWLEDGE.md` explicitly tagged `[UNVERIFIED-LEGACY]`.
-3. Distill what the project has **already learned** (confirmed signals, ruled-out paths, known anomalies) into `.cns/KNOWLEDGE.md`, and record any known server/environment traps in `.cns/HARNESS_NOTES.md`.
-4. Run `cns_lab.py verify` and `cns_lab.py status`. From this point onward, any fresh session or switched agent enters a crystal-clear workspace and cannot trip over legacy versions.
+1. Check existing registrations and shared data first. Register canonical inputs, active methods, and evaluation files including splits.
+2. `record` captures the current checkout, environment and evaluation. Use it for a prior result only if these match the original evidence and the result is verifiable. Otherwise retain the source in the study.
+3. Keep decisions in `track`, supported answers and exceptions in `knowledge`, and recurring operational issues in `lesson --kind harness`.
+4. Use `verify` and `status --track NAME` to check the adopted state. Resolve gaps before relying on the records.

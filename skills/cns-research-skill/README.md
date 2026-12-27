@@ -12,11 +12,31 @@ For texts, observations and proofs, link the exact source, field record, derivat
 
 Run `python3 <skill_dir>/scripts/cns_lab.py <command>` from the project root. Use `--help` for options. Filter large JSON or full histories locally before returning results to the model.
 
-- For new computational workspaces, agree once on thesis, phase, exit test, environment (default `uv`) and WandB. Use `init --scaffold`. Preserve existing environments, paths and study records when adopting a project.
+- Resume existing workspaces from `status --brief`, including linked worktrees that share the main registry. Do not reinitialize. For [first adoption](references/adopt-existing-project.md), inspect with bare `adopt` and preserve existing paths. For a new project agree once on thesis, phase, exit test, environment (default `uv`) and WandB, then use `init --scaffold`.
 - Pin the thesis, phase, exit criterion, non-goals and environment in `TRUTH_MAP.json`. Check each hypothesis and major run against them. Flag a `THESIS / PHASE PIVOT` and record explicitly approved changes together via `phase` with the applicable `--phase-exit` and `--reason`. Keep only study-specific goals and criteria at the top of the linked study. Link shared decisions to their source. Retire conflicting copies, preserving dated history.
 - Consult `status` or `where` before using data, code or metrics. Check live jobs with `status --track NAME`. Before dependent work, reconcile exits, pending verdicts and missing findings you own. Triage unknown paths, register assets, keep variants in configs and use only registered active, baseline or champion methods.
 - Follow the user's own language and script unless asked otherwise, regardless of pasted material. Preserve prior entries. If headings would differ, localize values from `render --labels` in `.cns/labels.json` before the next authorized write.
 - Distinguish shared findings from track findings. Use `lesson --kind harness` for reusable operational issues. When a decision changes, replace the track note with the finding or blocker, next decisive check and its implications. Keep chronology in the study.
+
+## Register and reuse data
+
+`.cns/TRUTH_MAP.json` indexes datasets, methods and evaluations in `datasets`, `methods` and `evals`. Each workspace has its own registry. The data stay at the registered path. Search by ID, path or source and check shared storage and caches before downloading. Confirm version, preprocessing, access and available space. Inspect paths flagged as missing or quarantined before use.
+
+```bash
+LAB="python3 <skill_dir>/scripts/cns_lab.py"
+$LAB where datasets                     # Short list. Add --json for the full registry.
+$LAB where "station-v1"                 # Look for an existing copy and related evidence.
+$LAB register dataset --id station-v1 --path data/station/v1 --source "station-release@v1" --prep-script src/data/prepare.py
+$LAB where station-v1                   # Check the actual ID and path after registration.
+$LAB register method --id median --files src/median.py,configs/median.toml --status baseline
+$LAB register eval --id by_site --files eval/score.py,configs/sites.csv --freeze
+```
+
+Use paths from the project root or an absolute shared data path. Record a stable versioned source without credentials. A duplicate-path or duplicate-source warning leaves the new ID unregistered. Use a fresh ID for changed data or preprocessing. An ID alone cannot detect changes to bytes in place. Pin the input version or freeze its manifest. After use, `--overwrite` may update notes but cannot redirect an ID to a different path, source or prep script.
+
+Bind `--method median --data station-v1 --eval by_site` when recording this comparison. Once datasets are registered, new runs missing `--data` stay in the ledger for diagnosis and are excluded from automatic ranking and verified export.
+
+Keep reusable preprocessing in `src/data/` and inputs under `data/` or the shared root. Check that Git can see the code. An older `data/` ignore pattern can hide it. Preserve the project's own exclusions when correcting that pattern. Keep configurations in `configs/`, third-party sources separate in `base_src/` and run artifacts under distinct `outputs/` paths. Run records live in `.cns/ledger/runs.jsonl` and `.cns/runs/<id>/`.
 
 ## Research tracks
 

@@ -47,6 +47,31 @@ class TestCompare(unittest.TestCase):
     def record(self, *args):
         return self.data("record", "--metric", "score=1", "--verdict", "good", *args)["run_id"]
 
+    def test_data_binding_and_selected_export(self):
+        for ds in ("used", "unrelated"):
+            (self.root / ds).mkdir()
+            self.cli("register", "dataset", "--id", ds, "--path", ds)
+        ref = self.record("--eval", "A", "--method", "base")
+        cand = self.record("--eval", "A")
+        result = self.data("compare", cand, "--against", ref)
+        self.assertIsNone(result["same_scope"])
+        self.assertIn("--data", result["scope_warning"])
+        self.cli("compare", cand, expected=1)
+        self.cli("export-figure", "--runs", cand, "--out", "bad", expected=1)
+        a = self.record("--eval", "A", "--data", "used", "--method", "base")
+        b = self.record("--eval", "A", "--data", "used")
+        self.assertEqual(self.data("compare", b)["reference"], a)
+        self.cli("export-figure", "--runs", b, "--out", "fig")
+        text = (self.root / "fig/PROVENANCE.md").read_text()
+        self.assertIn("`used`", text)
+        self.assertNotIn("unrelated", text)
+        registry = self.root / ".cns/TRUTH_MAP.json"
+        truth = json.loads(registry.read_text())
+        del truth["datasets"]["used"]
+        registry.write_text(json.dumps(truth))
+        self.assertIn("unknown dataset", self.cli("verify", expected=1))
+        self.assertIsNone(self.data("compare", b, "--against", a)["same_scope"])
+
     def test_implicit_fallback_and_pinned_reference(self):
         base = self.record("--method", "base", "--eval", "A")
         self.cli("register", "method", "--id", "first", "--status", "champion")
@@ -183,6 +208,81 @@ class TestIntegrity(unittest.TestCase):
             result = lab.main(["--root", str(root or self.root), *args])
         self.assertEqual(result, rc, (args, out.getvalue(), err.getvalue()))
         return out.getvalue() or err.getvalue()
+
+    def test_scaffold_keeps_preparation_code_visible_and_guides_resume(self):
+        dst = self.root.parent / "new"
+        subprocess.run(["git", "init", "-q", str(dst)], check=True)
+        (dst / ".gitignore").write_text("private/\n")
+        self.cli("init", "--scaffold", root=dst)
+        for path in ("src/data/prep.py", "data/raw.csv"):
+            (dst / path).touch()
+        for path, expected in (("data/raw.csv", 0), ("private/a", 0), ("site/data/a", 0), ("src/data/prep.py", 1)):
+            self.assertEqual(subprocess.run(["git", "check-ignore", "--no-index", "-q", path], cwd=dst).returncode, expected)
+        custom = "!*/\nprivate/\n/src/data/\n"
+        (dst / ".gitignore").write_text(custom)
+        lab._create_scaffold(dst)
+        lab._create_scaffold(dst)
+        self.assertEqual((dst / ".gitignore").read_text().count(lab.GITIGNORE_START), 1)
+        self.assertTrue((dst / ".gitignore").read_text().startswith(custom))
+        for name in ("src/data/prep.py", ".cns/TRUTH_MAP.json", "outputs/x", "data/raw.csv", "scratch/y", "_archive/z"):
+            subprocess.run(["git", "check-ignore", "--no-index", "-q", name], check=True, cwd=dst)
+        (dst / ".gitignore").write_text("")
+        (dst / ".git/info/exclude").write_text("/src/data/\n")
+        with patch.object(lab.subprocess, "run", side_effect=OSError("Git unavailable")):
+            lab._create_scaffold(dst)
+        subprocess.run(["git", "check-ignore", "--no-index", "-q", "src/data/private.csv"], check=True, cwd=dst)
+        for file in (dst / "AGENTS.md", SCRIPT_DIR.parent / "SKILL.md"):
+            text = file.read_text()
+            for token in (*lab.SCAFFOLD_DIRS, "where datasets", "register dataset", "TRUTH_MAP.json", "--attach", "gc --dry-run"):
+                self.assertIn(token, text)
+
+    def test_dataset_identity_survives_note_correction_and_run(self):
+        op = ("register", "dataset", "--id", "v1", "--path")
+        self.cli(*op, "  ", rc=1)
+        self.cli(*op, "data/v1", "--source", "release1", "--prep-script", "src/data/prep.py")
+        self.assertIn("DUPLICATE PATH", self.cli("register", "dataset", "--id", "alias", "--path", " data/v1/ "))
+        self.cli(*op, "data/v2", rc=1)
+        rid = json.loads(self.cli("record", "--data", "v1", "--json"))["run_id"]
+        registry = self.cns / "TRUTH_MAP.json"
+        truth = json.loads(registry.read_text())
+        prior = truth["datasets"]["v1"]
+        prior.update(registered_at="2020-01-01T00:00:00Z", checksums={"part": "original"})
+        registry.write_text(json.dumps(truth))
+        self.cli(*op, "data/v1", "--notes", "units", "--overwrite")
+        row, = json.loads(self.cli("where", "datasets", "--json"))["datasets"]
+        self.assertEqual(row, {**prior, "notes": "units"})
+        for change in (("data/v2",), ("data/v1", "--source", "v2"), ("data/v1", "--prep-script", "different")):
+            self.cli(*op, *change, "--overwrite", rc=1)
+        self.assertIn("prep_script", self.cli("verify"))
+        path = self.cns / "runs" / rid / "manifest.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), data_id="other")))
+        self.assertIn("data_id mismatch", self.cli("verify", rc=1))
+
+    def test_dataset_index_exact_match_light_listing_and_quarantine(self):
+        for key in [f"lake{i}" for i in range(7)] + ["lake"]:
+            self.cli("register", "dataset", "--id", key, "--path", "input/" + key,
+                     "--prep-script", "legacy/prep.py" if key == "lake" else "")
+        self.cli("register", "quarantine", "legacy")
+        self.assertIn("lake: input/lake", self.cli("where", "lake"))
+        self.assertIn("[QUARANTINE]", self.cli("where", "lake"))
+        self.cli("record", "--data", "lake", rc=1)
+        with patch.object(lab, "_history", side_effect=AssertionError("loaded experiment history")):
+            self.assertEqual(len(json.loads(self.cli("where", "datasets", "--json"))["datasets"]), 8)
+
+    def test_archiving_preserves_registered_preparation_and_inputs(self):
+        (self.root / "scratch/raw").mkdir(parents=True)
+        (self.root / "scratch/raw/empty").mkdir()
+        (self.root / "scratch/probe").mkdir()
+        for name in ("scratch/raw/part", "scratch/x.py", "scratch/probe/throwaway"):
+            (self.root / name).touch()
+        self.cli("register", "dataset", "--id", "a", "--path", "scratch/raw", "--prep-script", "scratch/x.py")
+        self.assertEqual(json.loads(self.cli("gc", "--dry-run", "--json"))["would_archive"], ["scratch/probe/throwaway"])
+        self.cli("gc")
+        self.assertFalse((self.root / "scratch/probe").exists())
+        self.assertTrue((self.root / "scratch/raw/empty").is_dir())
+        self.cli("adopt", "--apply", "--tidy", "--quarantine", "scratch/raw/part", "scratch/x.py")
+        for name in ("scratch/raw/part", "scratch/x.py"):
+            self.assertTrue((self.root / name).is_file())
 
     def test_notes_do_not_import_partial_log_or_close_launch(self):
         log = self.root / "job.log"

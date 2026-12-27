@@ -25,9 +25,9 @@ Choose the smallest test that preserves the mechanism. A frozen representation c
 - **Environment & Isolation**: default to `uv` (`uv run python`) for new projects or the registered `--env-cmd` on adopted projects. Keep third-party baselines/models inside `base_src/` sharing the same frozen `eval/` harness as `src/`; record any baseline reproduction gap honestly in `.cns/KNOWLEDGE.md`.
 - **1-Step Smoke Before Multi-Hour Burn**: before launching a long run (or after resuming with major code changes), pass a minimal end-to-end smoke check (train step + eval + checkpoint save/load + metric output, zero NaN).
 - **You own execution mechanics & maximize free GPUs**: choose direct `cns_lab.py run` (quiet-by-default to prevent `tqdm`/warning context rot; pass `--timeout` to kill deadlocks) or background `tmux`/multi-GPU jobs. Utilize any GPU with adequate free VRAM/compute (leave modest headroom; never kill unrelated processes).
-- **Lock Code at Launch Time for Async Jobs**: for background/tmux/multi-GPU runs, call `cns_lab.py start --hyp ... --gpu ... --pid ... --log ...` **at launch** so the exact starting `git commit` + `code.patch` is frozen before you edit code for parallel work; finalize later with `cns_lab.py verdict --run-id ... --verdict ... --metric ...`.
+- For external jobs use `start` at launch. The Git snapshot records the commit and tracked diff. Use `--attach` for reviewed untracked scripts and non-sensitive configs only. Preserve important versions separately because the shared Git reference pool is bounded (default 20). Use `restore ID --out EMPTY_DIR` to inspect a retained version.
 - **Git Ratchet & Dead-Code Cleanup**: Isolate parallel edits and use distinct output paths. Before retiring a variant, check which tracks still depend on its code and artifacts.
-- **Prevent Script Pile-Up**: keep one-off probes in `scratch/`, bind them into immutable snapshots with `--attach scratch/foo.py`, promote genuinely reusable probes to `eval/`/`src/`, and sweep stale scratch files with `cns_lab.py gc`.
+- Start one-off probes in `scratch/`. Move reusable logic into `src/` or unfrozen `eval/` modules. Preview `gc --dry-run`. It lists eligible files regardless of age or ownership. Run `gc` only when all candidates are safe to archive, including for other sessions.
 - **Prevent silent drift**. Lock canonical evals and splits with `freeze`, keep raw run logs and inspect them via `query --run-id ID --tail-log 80`. If the same crash persists after 2–3 fixes, stop retrying that path. Record the blocker and next check on the track, leave the scientific verdict open and continue independent work.
 
 ---
@@ -77,8 +77,8 @@ At L0/L1, a matched comparison can support a narrow claim about a whole method. 
 
 When a phase or study reaches verified `L2` results ready for plotting:
 1. Run `python3 <skill_dir>/scripts/cns_lab.py verify` and ensure `VERIFY PASS`.
-2. Export a clean, provenance-verified bundle (note: valid ablation controls whose scores drop as expected should stay `good`/`pending` rather than `bad`—or be passed explicitly via `--runs`—so they are included in ablation figures):
+2. Grade controls on the evidence, including negative results. Select finalized, comparable runs explicitly. A `--verdict good` filter would exclude other grades. Pending results cannot enter verified figures.
    ```bash
-   python3 <skill_dir>/scripts/cns_lab.py export-figure --tier L2 --verdict good --out figures_handoff
+   python3 <skill_dir>/scripts/cns_lab.py export-figure --tier L2 --runs R-20260101-001,R-20260101-002 --out figures_handoff
    ```
 3. This emits `figures_handoff/Source_Data/INDEX.csv`, `Source_Data/experiment_summary.csv`, `PROVENANCE.md`, and `EXPERIMENT_STORY_HANDOFF.md`—ready to feed directly into `cns-figure-skill` without hunting through raw logs.

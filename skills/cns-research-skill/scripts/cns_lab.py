@@ -25,7 +25,7 @@ import tempfile
 import threading
 import time
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext, suppress
 from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Iterator
@@ -66,7 +66,7 @@ CNS_GIT_REF_PREFIX = "refs/cns/runs/"
 DEFAULT_ENV_CMD = "uv run python"
 SCRATCH_WARN_THRESHOLD = 5
 MAX_SCAN_FILES_IN_DATA_DIR = 50
-SCAFFOLD_DIRS = ("src", "base_src", "eval", "configs", "data", "outputs", "scratch", "_archive")
+SCAFFOLD_DIRS = ("src", "src/data", "base_src", "eval", "configs", "data", "outputs", "scratch", "_archive")
 
 SKIP_SCAN_DIRS = {
     ".git",
@@ -418,9 +418,12 @@ def _remove_managed_block(path: Path, start_marker: str, end_marker: str) -> str
 
 def _agents_anchor_body() -> str:
     return """## CNS Research Ground-Truth Protocol
-- Use the pinned `cns-research-skill` and its `scripts/cns_lab.py`. For context use `status --brief --track NAME` or `.cns/NOW.md`. Read only as far as the decision requires. Links are lookups.
+- Use the pinned `cns-research-skill` and its `scripts/cns_lab.py`. Resume with `status --brief --track NAME` or `.cns/NOW.md` without reinitializing. Read only as far as the decision requires. Links are lookups.
 - Keep the North Star Thesis, approved phase, exit test and environment. Reuse the study. For an independent question ask once about a separate track and honor prior decisions.
-- Before relying on assets or results, consult `status --track NAME` or `where TEXT`. Respect ownership, pauses, the TRUTH_MAP allowlist and verified runs. Check actual jobs and evidence. Use `run` or `start`, `compare` before grading good, then `verdict`.
+- Preserve existing paths. New work uses `src/` for code, `src/data/` for preparation, `base_src/` for upstream baselines, `eval/` for scoring, `configs/` for variants, `data/` or shared storage for inputs and `outputs/` per run.
+- Use `scratch/` for probes, `--attach` for reviewed scripts and non-sensitive configs and `gc --dry-run` before moving unused files to `_archive/`.
+- Check `where datasets` and shared caches before fetching or preparing data. Reuse matching versions. Use `register dataset` for new entries in `.cns/TRUTH_MAP.json`. Freeze evaluation code and splits. Bind `--data ID --eval ID` for comparisons.
+- Before relying on assets or results, consult `status --track NAME` or `where TEXT`. Respect ownership, pauses, the TRUTH_MAP allowlist and verified runs. Check jobs and evidence. Use `run` or `start` at launch, `compare` before grading good, then `verdict`.
 - At exploration or pivot, compare 3–5 candidates pairwise, including 1–2 wildcards. Trace relevant lineage and failures, predict mechanisms and falsifiers. Never narrow the question to local data or reject a mechanism on an under-converged proxy. Follow the skill's subtraction and pivot rules on affected branches.
 - After each batch use `lesson`. Revise a finding via `knowledge` only when its answer, scope, key evidence or strongest exception changes. Write in the user's language and script unless asked otherwise. Preserve quotes, identifiers and raw evidence. Keep details in the study. Use `track NAME --expect REV` for choices and next steps. Use `lesson --kind harness` for recurring traps in HARNESS_NOTES.md."""
 
@@ -549,12 +552,12 @@ def _pid_alive(pid: int) -> bool:
 
 def _count_scratch_files(root: Path) -> list[Path]:
     scratch_dir = root / "scratch"
-    if not scratch_dir.is_dir():
+    if scratch_dir.is_symlink() or not scratch_dir.is_dir():
         return []
     return sorted(
         p
         for p in scratch_dir.rglob("*")
-        if p.is_file()
+        if p.is_file() and not p.is_symlink()
         and p.name not in {".gitkeep", "README.md", ".DS_Store"}
         and "__pycache__" not in p.parts
         and p.suffix.lower() not in {".pyc", ".pyo"}
@@ -562,11 +565,22 @@ def _count_scratch_files(root: Path) -> list[Path]:
 
 
 def _sync_git_exclude(root: Path, *, use_gitignore: bool = False) -> str:
-    """Keep .cns/, _archive/, and scratch/ out of git tracking so git reset/clean never destroys traces."""
+    """Keep local artifacts out of normal Git staging without hiding preprocessing code."""
     entries = [".cns/", "_archive/", "scratch/"]
     if use_gitignore:
-        body = "\n".join(["data/", "outputs/", "scratch/", "_archive/", ".cns/"])
-        return _upsert_managed_block(root / ".gitignore", GITIGNORE_START, GITIGNORE_END, body)
+        path = root / ".gitignore"
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # Never negate an existing project exclusion. If Git is unavailable, trust only a fresh scaffold.
+        fresh = not text.strip() and not any((p / ".git").exists() for p in (root, *root.parents))
+        expose = fresh or text.startswith(GITIGNORE_START + "\ndata/\n!/src/data/\n")
+        with suppress(OSError, subprocess.TimeoutExpired):
+            check = subprocess.run(["git", "check-ignore", "--no-index", "-q", "src/data/"], cwd=root,
+                                   capture_output=True, timeout=5)
+            if check.returncode in (0, 1):
+                expose = check.returncode == 1
+        rules = ["data/", "!/src/data/"] if expose else ["data/"]
+        body = "\n".join([*rules, "outputs/", *entries])
+        return _upsert_managed_block(path, GITIGNORE_START, GITIGNORE_END, body)
     # Zero-diff Overlay protection via .git/info/exclude when inside a git repo
     git_dir = root / ".git"
     if git_dir.is_dir():
@@ -579,7 +593,7 @@ def _create_scaffold(root: Path) -> dict[str, Any]:
     created_dirs: list[str] = []
     for dname in SCAFFOLD_DIRS:
         dpath = root / dname
-        if not dpath.exists():
+        if not dpath.exists() and not dpath.parent.is_symlink():
             dpath.mkdir(parents=True, exist_ok=True)
             created_dirs.append(dname + "/")
     gi_status = _sync_git_exclude(root, use_gitignore=True)
@@ -1218,7 +1232,14 @@ def _scope(run: dict[str, Any]) -> tuple[str, str, str, str, str]:
             run.get("eval_protocol_hash") or run.get("eval_hash") or "", run.get("eval_id") or "")
 
 
-def _ambiguous_eval(truth: dict[str, Any], run: dict[str, Any]) -> bool:
+def _unbound_data(truth: dict[str, Any], run: dict[str, Any]) -> bool:
+    key = run.get("data_id")
+    return run.get("data_source") == "unbound" or (bool(key) and "datasets" in truth and key not in truth["datasets"])
+
+
+def _ambiguous_scope(truth: dict[str, Any], run: dict[str, Any]) -> bool:
+    if _unbound_data(truth, run):
+        return True
     if run.get("eval_source") == "unbound" or run.get("eval_id"):
         return not run.get("eval_protocol_hash")
     return len(truth.get("evals", {})) > 1
@@ -1228,7 +1249,7 @@ def _progress(truth: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, An
     pools: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     unbound = 0
     for run in runs:
-        if _ambiguous_eval(truth, run):
+        if _ambiguous_scope(truth, run):
             unbound += run.get("status") == "active"
             continue
         pools.setdefault(_scope(run), []).append(run)
@@ -1259,8 +1280,8 @@ def _scope_label(row: dict[str, Any]) -> str:
 
 def _progress_lines(progress: dict[str, Any]) -> Iterator[str]:
     if progress.get("unbound_eval_runs"):
-        yield (f"- Unranked: {progress['unbound_eval_runs']} active runs without a frozen protocol. "
-               "Use query for history and --eval ID for new runs.")
+        yield (f"- Unranked: {progress['unbound_eval_runs']} active runs with missing data or evaluation bindings. "
+               "Use query for history and bind registered inputs with --data ID and --eval ID.")
     for g in progress["comparison_groups"]:
         label = _scope_label(g)
         scores = ", ".join(f"{f['label']}={f['value']} ({f['run_id']}, {f['hyp_id']})" for f in g["frontier"])
@@ -2015,6 +2036,20 @@ def _check_clarity_warnings(title: str, plain: str = "") -> list[str]:
     return warnings
 
 
+def _protected_paths(root: Path, truth: dict[str, Any]) -> set[Path]:
+    """Protect both registered inputs and the code needed to reproduce them."""
+    paths = set(truth.get("frozen_hashes", {}))
+    for d in truth.get("datasets", {}).values():
+        paths.update((d.get("path"), d.get("prep_script")))
+    for m in truth.get("methods", {}).values():
+        if m.get("status") not in {"killed", "superseded"}:
+            paths.update(m.get("files", []))
+    for ev in truth.get("evals", {}).values():
+        paths.update(ev.get("files", []))
+    paths.update(t.get("study") for t in truth.get("tracks", {}).values())
+    return {_resolve_project_path(root, p) for p in paths if p}
+
+
 def _is_quarantined_path(root: Path, truth: dict[str, Any], raw_path: str) -> bool:
     if not raw_path or not raw_path.strip():
         return False
@@ -2203,9 +2238,10 @@ def _validate_run_references(
     if data_id:
         datasets = truth.get("datasets", {})
         if data_id in datasets:
-            ds_path = datasets[data_id].get("path", "")
-            if _is_quarantined_path(root, truth, ds_path):
-                errors.append(f"Dataset '{data_id}' points to quarantined path '{ds_path}'.")
+            for key in ("path", "prep_script"):
+                p = datasets[data_id].get(key, "")
+                if _is_quarantined_path(root, truth, p):
+                    errors.append(f"Dataset '{data_id}' points to quarantined path '{p}'.")
         elif _is_quarantined_path(root, truth, data_id):
             errors.append(f"Dataset target '{data_id}' is in quarantine.")
         else:
@@ -2406,17 +2442,7 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             if args.tidy:
                 root_res = root.resolve()
                 archive_root = root_res / "_archive" / f"legacy_{_today_compact()}"
-                protected = {_resolve_project_path(root_res, p) for p in truth.get("frozen_hashes", {}).keys()}
-                for d in truth.get("datasets", {}).values():
-                    if d.get("path"):
-                        protected.add(_resolve_project_path(root_res, d["path"]))
-                for m in truth.get("methods", {}).values():
-                    if m.get("status") not in {"killed", "superseded"}:
-                        for f in m.get("files", []):
-                            protected.add(_resolve_project_path(root_res, f))
-                for ev in truth.get("evals", {}).values():
-                    for f in ev.get("files", []):
-                        protected.add(_resolve_project_path(root_res, f))
+                protected = _protected_paths(root_res, truth)
 
                 for item in truth.get("quarantine", []):
                     src = _resolve_project_path(root_res, item["path"])
@@ -2427,7 +2453,7 @@ def cmd_adopt(args: argparse.Namespace) -> int:
                         continue
                     if _is_relative_to(src, root_res / "_archive") or _is_relative_to(src, _cns_dir(root_res)):
                         continue
-                    if any(src == p or _is_relative_to(p, src) for p in protected):
+                    if any(_is_relative_to(src, p) or _is_relative_to(p, src) for p in protected):
                         skipped_tidy.append(f"{item['path']} (protected by frozen/canonical registry)")
                         continue
                     rel_src = src.relative_to(root_res)
@@ -2503,11 +2529,21 @@ def cmd_register(args: argparse.Namespace) -> int:
             ds_id = args.id.strip()
             norm_path = _norm_project_ref(root, args.path)
             existing = truth["datasets"]
-            if ds_id in existing and not args.overwrite:
-                print(f"ALREADY REGISTERED dataset '{ds_id}' -> {existing[ds_id]['path']} (use --overwrite to update).")
+            if not ds_id or not norm_path:
+                raise ValueError("Dataset ID and path must be nonempty.")
+            old = existing.get(ds_id, {})
+            src_clean = old.get("source", "") if args.source is None else args.source.strip()
+            prep = old.get("prep_script", "") if args.prep_script is None else _norm_project_ref(code_root, args.prep_script)
+            identity = {"path": norm_path, "source": src_clean, "prep_script": prep}
+            changed = any(old.get(k, "") != v for k, v in identity.items())
+            if old and changed:
+                if not args.overwrite or any(r.get("data_id") == ds_id for r in _read_jsonl(_ledger_path(root, RUNS_LEDGER))):
+                    raise ValueError(f"Dataset '{ds_id}' has a different path, source or preparation. Use a new ID. "
+                                     "--overwrite can change these fields only before the first run.")
+            elif old and not args.overwrite:
+                print(f"ALREADY REGISTERED dataset '{ds_id}' -> {norm_path} (use --overwrite to update notes).")
                 return 0
-            resolved_new = _resolve_project_path(root, args.path)
-            src_clean = (args.source or "").strip()
+            resolved_new = _resolve_project_path(root, norm_path)
             for other_id, info in existing.items():
                 if other_id == ds_id or args.overwrite:
                     continue
@@ -2523,14 +2559,10 @@ def cmd_register(args: argparse.Namespace) -> int:
                         "Reuse it instead of re-downloading (or pass --overwrite)."
                     )
                     return 0
-            existing[ds_id] = {
-                "id": ds_id,
-                "path": norm_path,
-                "source": src_clean,
-                "prep_script": _norm_project_ref(root, args.prep_script) if args.prep_script else "",
-                "notes": args.notes or "",
-                "registered_at": _utc_now(),
-            }
+            if not old or changed:
+                existing[ds_id] = {"id": ds_id, **identity, "notes": old.get("notes", ""), "registered_at": _utc_now()}
+            if args.notes is not None:
+                existing[ds_id]["notes"] = args.notes
             _save_truth(root, truth)
             _sync_now_md(root, truth)
             print(f"Registered dataset '{ds_id}' -> {norm_path}")
@@ -2803,8 +2835,9 @@ def cmd_knowledge(args: argparse.Namespace) -> int:
 def cmd_where(args: argparse.Namespace) -> int:
     root = _resolve_root(args.root)
     truth = _load_truth(root)
-    hyps, runs, lessons = _history(root, truth)
     q = args.query.strip().lower()
+    listing = q in {"dataset", "datasets"}
+    hyps, runs, lessons = ([], [], []) if listing else _history(root, truth)
     matches: dict[str, list[dict[str, Any]]] = {
         "datasets": [],
         "methods": [],
@@ -2820,7 +2853,8 @@ def cmd_where(args: argparse.Namespace) -> int:
         if q in {"all", "dataset", "datasets", "data"} or (not strict_status_q and (q in k.lower() or q in hay)):
             matches["datasets"].append(v)
 
-    for k, v in truth.get("methods", {}).items():
+    other = {} if listing else truth
+    for k, v in other.get("methods", {}).items():
         hay = json.dumps(v, ensure_ascii=False).lower()
         status = str(v.get("status", "")).lower()
         if (
@@ -2831,7 +2865,7 @@ def cmd_where(args: argparse.Namespace) -> int:
         ):
             matches["methods"].append(v)
 
-    for k, v in truth.get("evals", {}).items():
+    for k, v in other.get("evals", {}).items():
         hay = json.dumps(v, ensure_ascii=False).lower()
         if q in {"all", "eval", "evals", "metric", "metrics"} or (not strict_status_q and (q in k.lower() or q in hay)):
             matches["evals"].append(v)
@@ -2847,9 +2881,16 @@ def cmd_where(args: argparse.Namespace) -> int:
             h_runs = [r["run_id"] for r in runs if r.get("hyp_id") == h.get("id") and r.get("status") != "archived"]
             matches["hypotheses"].append({**h, "runs": h_runs})
 
-    for item in truth.get("quarantine", []):
-        hay = json.dumps(item, ensure_ascii=False).lower()
-        if q in {"all", "quarantine"} or (not strict_status_q and q in hay):
+    blocked = {_resolve_project_path(root, item["path"]): item for item in truth.get("quarantine", []) if item.get("path")}
+    related = set()
+    if blocked:
+        for d in matches["datasets"]:
+            for key in ("path", "prep_script"):
+                if d.get(key):
+                    path = _resolve_project_path(root, d[key])
+                    related.update((path, *path.parents))
+    for path, item in blocked.items():
+        if path in related or q in {"all", "quarantine"} or (not strict_status_q and q in json.dumps(item, ensure_ascii=False).lower()):
             matches["quarantine_warnings"].append(item)
 
     # Search only the small research index and explicitly linked study notes, never artifacts or raw logs.
@@ -2899,6 +2940,8 @@ def cmd_where(args: argparse.Namespace) -> int:
             fields = ("hyp_id", "method_id", "data_id", "tier", "verdict", "notes")
             hit(r["run_id"], f"recorded={r.get('status')} " + " ".join(str(r[k]) for k in fields if r.get(k)), r["track"], "run")
         evidence = [item for row in zip_longest(*groups.values()) for item in row if item is not None]
+    for group in ("datasets", "methods", "evals", "hypotheses"):
+        matches[group].sort(key=lambda entry: entry["id"].lower() != q)
     matches["evidence"] = evidence
     if q == "best":
         matches["choices"] = {n: v["choices"] for n, v in truth.get("tracks", {}).items() if v.get("choices")}
@@ -2915,7 +2958,7 @@ def cmd_where(args: argparse.Namespace) -> int:
     found_any = False
     if matches["datasets"]:
         found_any = True
-        print("Datasets (canonical):")
+        print("Datasets (.cns/TRUTH_MAP.json → datasets):")
         for d in matches["datasets"]:
             print(f"  - {d['id']}: {d['path']}" + (f" | prep={d['prep_script']}" if d.get("prep_script") else ""))
     if matches["methods"]:
@@ -3121,6 +3164,9 @@ def _finalize_run_record(
     track = next((h.get("track", "main") for h in all_hyps if h["id"] == hyp_id), "main")
 
     track = _track_index(truth).get(hyp_id, track)
+    binding = dict(eval_binding)
+    if truth.get("datasets") and not data_id:
+        binding["data_source"] = "unbound"
 
     manifest = {
         "run_id": run_id,
@@ -3146,7 +3192,7 @@ def _finalize_run_record(
         "attached_files": attached or [],
         "env": env_fp,
         "eval_hash": _combined_eval_hash(truth),
-        **eval_binding,
+        **binding,
         "dirty_eval_override": allow_dirty_eval,
         "wandb_url": wandb_url,
         "metrics": clean_metrics,
@@ -3177,7 +3223,7 @@ def _finalize_run_record(
         "git_ref": git_ref,
         "snapshot_evicted": False,
         "eval_hash": manifest["eval_hash"],
-        **eval_binding,
+        **binding,
         "dirty_eval_override": allow_dirty_eval,
         "wandb_url": wandb_url,
         "metrics": clean_metrics,
@@ -3744,25 +3790,21 @@ def cmd_verdict(args: argparse.Namespace) -> int:
 def cmd_gc(args: argparse.Namespace) -> int:
     """Archive ephemeral files in scratch/ into _archive/scratch_<stamp>/ to prevent script pile-up."""
     root = _resolve_root(args.root)
-    scratch_files = _count_scratch_files(root)
-    if not scratch_files:
-        if args.json:
-            print(json.dumps({"archived_count": 0, "dry_run": bool(args.dry_run), "moves": []}, indent=2))
-        else:
-            print("scratch/ is already clean (0 ephemeral files).")
-        return 0
-
-    if args.dry_run:
-        rels = [_rel_or_abs(p, root) for p in scratch_files]
-        if args.json:
-            print(json.dumps({"dry_run": True, "would_archive": rels}, indent=2))
-        else:
-            print(f"[DRY RUN] Would archive {len(rels)} file(s) from scratch/: {', '.join(rels)}")
-        return 0
-
-    with _workspace_lock(root):
+    with nullcontext() if args.dry_run else _workspace_lock(root):
         truth = _load_truth(root)
-        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d_%H%M%S")
+        protected = _protected_paths(root, truth)
+        scratch_files = [p for p in _count_scratch_files(root)
+                         if p not in protected and protected.isdisjoint(p.parents)]
+        if args.dry_run or not scratch_files:
+            rels = [p.relative_to(root).as_posix() for p in scratch_files]
+            if args.json:
+                print(json.dumps({"archived_count": 0, "dry_run": args.dry_run, "moves": [], "would_archive": rels}, indent=2))
+            elif args.dry_run:
+                print(f"[DRY RUN] Would archive {len(rels)} file(s) from scratch/: {', '.join(rels)}")
+            else:
+                print("No eligible files in scratch/.")
+            return 0
+        stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
         archive_dir = root / "_archive" / f"scratch_{stamp}"
         moved: list[dict[str, str]] = []
         for src in scratch_files:
@@ -3772,13 +3814,11 @@ def cmd_gc(args: argparse.Namespace) -> int:
             shutil.move(str(src), str(dst))
             moved.append({"from": _rel_or_abs(src, root), "to": _rel_or_abs(dst, root)})
         _write_json(archive_dir / "ARCHIVE_MAP.json", {"archived_at": _utc_now(), "kind": "scratch_gc", "moves": moved})
-        # Remove empty subdirs left under scratch/
-        scratch_root = root / "scratch"
-        for sub in sorted((p for p in scratch_root.rglob("*") if p.is_dir()), reverse=True):
-            try:
+        # Only prune directories emptied by these moves. Leave pre-existing empty inputs intact.
+        dirs = {p for f in scratch_files for p in f.parents if root / "scratch" in p.parents}
+        for sub in sorted(dirs, reverse=True):
+            with suppress(OSError):
                 sub.rmdir()
-            except OSError:
-                pass
         rg_status = _sync_rgignore(root, truth)
         _sync_now_md(root, truth)
 
@@ -4121,6 +4161,8 @@ def _run_verification(root: Path, *, code_root: Path | None = None) -> tuple[boo
         seen_run_ids.add(rid)
         if r.get("status") == "archived":
             continue
+        if r.get("data_id") and _unbound_data(truth, r):
+            errors.append(f"Run '{rid}' references unknown dataset '{r['data_id']}'")
         rdir = _cns_dir(root) / RUNS_DIR / rid
         mpath = rdir / "manifest.json"
         met_path = rdir / "metrics.json"
@@ -4136,7 +4178,7 @@ def _run_verification(root: Path, *, code_root: Path | None = None) -> tuple[boo
             errors.append(f"Run '{rid}' metric mismatch between runs.jsonl and runs/{rid}/metrics.json")
         if (manifest.get("metrics") or {}) != disk_metrics:
             errors.append(f"Run '{rid}' metric mismatch between manifest.json and metrics.json")
-        for field in ("eval_hash", "eval_id", "eval_source", "eval_protocol_hash"):
+        for field in ("data_id", "data_source", "eval_hash", "eval_id", "eval_source", "eval_protocol_hash"):
             if manifest.get(field) != r.get(field):
                 errors.append(f"Run '{rid}' {field} mismatch between runs.jsonl and manifest.json")
         if r.get("eval_id") and r["eval_id"] not in truth.get("evals", {}):
@@ -4183,11 +4225,12 @@ def _run_verification(root: Path, *, code_root: Path | None = None) -> tuple[boo
                 warnings.append(f"Registered eval '{eid}' file not found on disk: {f}")
 
     for did, d in truth.get("datasets", {}).items():
-        p = d.get("path", "")
-        if _is_quarantined_path(root, truth, p):
-            errors.append(f"Registered dataset '{did}' points to quarantined path '{p}'")
-        elif p and not _resolve_project_path(root, p).exists():
-            warnings.append(f"Registered dataset '{did}' path not found on disk: {p}")
+        for key in ("path", "prep_script"):
+            p = d.get(key, "")
+            if _is_quarantined_path(root, truth, p):
+                errors.append(f"Registered dataset '{did}' points to quarantined path '{p}'")
+            elif p and not _resolve_project_path(root, p).exists():
+                warnings.append(f"Registered dataset '{did}' {key} not found on disk: {p}")
 
     champ_hyps = [h for h in hyps if h.get("status") == "champion"]
     if len(champ_hyps) > 1:
@@ -4216,7 +4259,7 @@ def _run_verification(root: Path, *, code_root: Path | None = None) -> tuple[boo
         elif job["state"] != "RUNNING":
             warnings.append(f"Run '{job['run_id']}' activity unconfirmed ({job['state']}). Check the owning host and log.")
     if fresh["scratch_files_count"] > SCRATCH_WARN_THRESHOLD:
-        warnings.append(f"scratch/ has {fresh['scratch_files_count']} ephemeral files — promote reusable scripts or run 'cns_lab.py gc'.")
+        warnings.append(f"scratch/ has {fresh['scratch_files_count']} files. Promote reusable scripts and review 'gc --dry-run' before archiving.")
 
     index = _cns_dir(root) / KNOWLEDGE_FILE
     if index.is_file() and index.stat().st_size > INDEX_BYTES:
@@ -4297,11 +4340,11 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     eval_hashes = {str(r.get("eval_hash", "")) for r in selected if r.get("eval_hash")}
     dirty_runs = [r["run_id"] for r in selected if r.get("dirty_eval_override")]
     if not args.allow_unverified:
-        if any(r["status"] == "running" or r.get("verdict") in UNGRADED for r in selected):
-            print("BLOCKED: Finalize and grade the selected runs before exporting.", file=sys.stderr)
+        if any(r["status"] != "active" or r.get("verdict") in UNGRADED for r in selected):
+            print("BLOCKED: Finalize and grade the selected runs before exporting. Archived runs are excluded from verification.", file=sys.stderr)
             return 1
-        if len({_scope(r)[3:] for r in selected}) > 1 or any(_ambiguous_eval(truth, r) for r in selected):
-            print("BLOCKED: Mixed or ambiguous evaluations. Filter with --runs/--tier or pass --allow-unverified.",
+        if len({_scope(r)[3:] for r in selected}) > 1 or any(_ambiguous_scope(truth, r) for r in selected):
+            print("BLOCKED: Mixed or ambiguous evaluations or missing --data. Filter with --runs/--tier or pass --allow-unverified.",
                   file=sys.stderr)
             return 1
         if dirty_runs:
@@ -4391,15 +4434,17 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
         "",
         "## Registered Datasets",
     ]
-    if truth.get("datasets"):
-        for d in truth["datasets"].values():
+    used = {r.get("data_id") for r in selected}
+    data = [d for key, d in truth.get("datasets", {}).items() if key in used]
+    if data:
+        for d in data:
             prov_lines.append(
                 f"- `{d['id']}`: path=`{d.get('path', '')}`"
                 + (f", source=`{d['source']}`" if d.get("source") else "")
                 + (f", prep=`{d['prep_script']}`" if d.get("prep_script") else "")
             )
     else:
-        prov_lines.append("- *(None registered)*")
+        prov_lines.append("- *(No registered dataset bound to the selected runs)*")
 
     prov_lines.extend(["", "## Hypotheses & Plain Descriptions"])
     used_hyps = {r.get("hyp_id") for r in selected if r.get("hyp_id")}
@@ -4457,12 +4502,12 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if against in by_id:
         ref = by_id[against]
         source = "explicit_run"
-    elif against.lower() in {"champion", "baseline"} and _ambiguous_eval(truth, cand):
-        print("ERROR: Ambiguous evaluation protocol. Pass --against RUN_ID for an unverified comparison.", file=sys.stderr)
+    elif against.lower() in {"champion", "baseline"} and _ambiguous_scope(truth, cand):
+        print("ERROR: Ambiguous evaluation protocol or missing --data. Pass --against RUN_ID for an unverified comparison.", file=sys.stderr)
         return 1
     else:
         runs = [r for r in runs if r["run_id"] != cand["run_id"] and r.get("status") == "active"
-                and not _ambiguous_eval(truth, r)]
+                and not _ambiguous_scope(truth, r)]
     if ref is None and against.lower() == "champion":
         source = "project_champion"
         champ_hyp = next((h for h in reversed(hyps) if h.get("status") == "champion"), None)
@@ -4526,7 +4571,10 @@ def cmd_compare(args: argparse.Namespace) -> int:
         warning = "[DIFFERENT SCOPES] Check comparability before interpreting deltas."
     if same_protocol is None:
         warning = (warning + " [UNVERIFIED] Evaluation protocol unknown, unfrozen or dirty.").strip()
-    scope_fields = ("track", "data_id", "tier", "eval_id", "eval_protocol_hash", "eval_source")
+    if any(_unbound_data(truth, r) for r in (cand, ref)):
+        same_scope = False if same_scope is False else None
+        warning = (warning + " [UNVERIFIED] Missing or unknown --data binding.").strip()
+    scope_fields = ("track", "data_id", "data_source", "tier", "eval_id", "eval_protocol_hash", "eval_source")
 
     # Show committed git diff between ref_commit and cand_commit (critical when following Git Ratchet!)
     ref_commit = ref.get("git_commit")
@@ -4885,7 +4933,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--key-metric", action="append", default=[], help="Optional extra frontier metric (repeatable, capped at 3 total with primary).")
     sp.add_argument("--max-snapshots", type=int, default=None, help="Max pinned active code snapshots kept in pool before evicting worst runs (default: 20).")
     sp.add_argument("--env-cmd", default="", help="Python/env launcher command (defaults to 'uv run python' on new projects).")
-    sp.add_argument("--scaffold", action="store_true", help="Create clean default research directories (src, base_src, eval, configs, data, outputs, scratch, _archive) and .gitignore block.")
+    sp.add_argument("--scaffold", action="store_true", help="Create research directories (src, src/data, base_src, eval, configs, data, outputs, scratch, _archive) and .gitignore block.")
     sp.add_argument("--wandb-project", default="", help="WandB project name.")
     sp.add_argument("--wandb-entity", default="", help="WandB entity/team name.")
     sp.add_argument("--wandb-mode", choices=("unconfigured", "online", "offline", "disabled"), default="unconfigured")
@@ -4942,10 +4990,10 @@ def build_parser() -> argparse.ArgumentParser:
     rds = rsub.add_parser("dataset", help="Register a canonical dataset path (blocks accidental duplicates).")
     rds.add_argument("--id", required=True)
     rds.add_argument("--path", required=True)
-    rds.add_argument("--source", default="")
-    rds.add_argument("--prep-script", default="")
-    rds.add_argument("--notes", default="")
-    rds.add_argument("--overwrite", action="store_true")
+    rds.add_argument("--source", help="Versioned origin, without credentials.")
+    rds.add_argument("--prep-script", help="Reusable preparation script, normally under src/data/.")
+    rds.add_argument("--notes")
+    rds.add_argument("--overwrite", action="store_true", help="Allow shared paths/sources or corrections. Used IDs permit notes only.")
     rds.set_defaults(func=cmd_register)
 
     rm = rsub.add_parser("method", help="Register or update a canonical method entry (merges into existing fields).")
@@ -5143,7 +5191,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_compare)
 
     # gc
-    sp = sub.add_parser("gc", help="Archive ephemeral scratch/ scripts cleanly into _archive/scratch_<stamp>/ with ARCHIVE_MAP.json.")
+    sp = sub.add_parser("gc", help="Move eligible scratch/ files to _archive/. Review --dry-run and check ownership first.")
     sp.add_argument("--dry-run", action="store_true")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(func=cmd_gc)
