@@ -12,13 +12,13 @@ Color inconsistency across figures is one of the fastest giveaways of fragmented
 
    pal = ensure_project_palette(project_root=".", default_preset="auto", discipline="bio-med")
    ```
-   - Automatically checks `figures_final/palette.json`, then infers existing workspace `.svg`/`.py` colors if present, and otherwise **randomly picks one discipline-appropriate palette from the 22 curated CNS presets** (`pick_curated_palette()`), locking it immediately to `figures_final/palette.json`. Pass an explicit `default_preset` only when requested or required by the natural-color rule below. Workspace inference takes precedence over this default. For a specified palette on an unlocked project, save it directly before drawing. Note the locked preset name in one line at delivery.
-   - **Subjects with Inherent Natural/Canonical Colors**: for anatomy/organs/blood, Earth/oceans/terrain/vegetation, plants/chlorophyll, or standard fluorescence channels, avoid blind randomization that produces unnatural hues; instead choose a harmonizing preset from the 22 curated palettes or synthesize a subject-native palette dict and pass it via `ensure_project_palette(project_root, default_preset=...)` (preserving any existing lock/inference while locking the new palette cleanly).
+   - Automatically checks `figures_final/palette.json`, then infers existing workspace `.svg`/`.py` colors if present, and otherwise **randomly picks one discipline-appropriate palette from the 28 curated CNS presets** (`pick_curated_palette()`), locking it immediately to `figures_final/palette.json`. Pass an explicit `default_preset` only when requested or required by the natural-color rule below. Workspace inference takes precedence over this default. For a specified palette on an unlocked project, save it directly before drawing. Note the locked preset name in one line at delivery.
+   - **Subjects with Inherent Natural/Canonical Colors**: for anatomy/organs/blood, Earth/oceans/terrain/vegetation, plants/chlorophyll, or standard fluorescence channels, avoid blind randomization that produces unnatural hues; instead choose a harmonizing preset from the 28 curated palettes or synthesize a subject-native palette dict and pass it via `ensure_project_palette(project_root, default_preset=...)` (preserving any existing lock/inference while locking the new palette cleanly).
 3. **Multi-Variant Exploration (`2–3` Variants, Unlocked Workspace) — AI-Original Palette + User Confirmation Gate**:
    - Do **not** restrict all parallel variants to fixed presets. Keep candidate colors in memory, including for Hybrid plots. Do not call `ensure_project_palette()` during exploration or save before confirmation. Draw distinct curated style families via `sample_distinct_palettes(n=variant_count - 1, discipline=...)` **and design at least 1 AI-original bespoke palette reasoned from the paper's domain and visual language** (check deuteranopia contrast and inspect `contrast_warning` in the saved JSON when finalizing — written only when primary–secondary deuteranopia separation is low and omitted when contrast passes).
    - Alongside the variant previews / contact sheet, **list each variant's palette swatches & HEX codes explicitly and ask the user to confirm both the layout direction and which palette to lock** (mix-and-match allowed). Once confirmed, immediately lock via `save_project_palette(project_root, palette_or_name=winner)` so Mode 2 inherits it permanently. The return value is a file path.
 
-### 22 Curated CNS Palettes (Grouped by Style Family)
+### 28 Curated CNS Palettes (Grouped by Style Family)
 
 | Style Family | Preset Key | Primary | Secondary | Accent | Best-Fit Disciplines |
 |---|---|---|---|---|---|
@@ -27,6 +27,7 @@ Color inconsistency across figures is one of the fastest giveaways of fragmented
 | `balanced-cns` | `emerald_teal` | `#1E847F` | `#C95D3F` | `#446D9C` | `bio-med`, `energy-env`, `phys-eng`, `mat-chem` |
 | `balanced-cns` | `iris_rose` | `#A9366E` | `#3D5D9B` | `#2C8A78` | `bio-med`, `phys-eng`, `mat-chem`, `ai-comp` |
 | `balanced-cns` | `harbor_olive` | `#466F87` | `#E48578` | `#98AF1E` | `energy-env`, `bio-med`, `mat-chem`, `inter-soc` |
+| `balanced-cns` | `mint_sea_salt` | `#18679B` | `#4BAAC7` | `#34AC89` | `bio-med`, `energy-env`, `ai-comp`, `mat-chem` |
 | `morandi-editorial` | `dusk_plum_peach` | `#57576C` | `#E7C082` | `#C0989F` | `bio-med`, `inter-soc`, `mat-chem`, `ai-comp` |
 | `morandi-editorial` | `misty_slate_sand` | `#4C5587` | `#D9BEB4` | `#986D76` | `mat-chem`, `phys-eng`, `energy-env`, `bio-med` |
 | `morandi-editorial` | `mist_blue_rose` | `#6C94C6` | `#CD6566` | `#6B536C` | `bio-med`, `ai-comp`, `inter-soc` |
@@ -34,16 +35,21 @@ Color inconsistency across figures is one of the fastest giveaways of fragmented
 | `morandi-editorial` | `peach_morning_mist` | `#964651` | `#6987B5` | `#D77262` | `bio-med`, `phys-eng`, `mat-chem`, `ai-comp` |
 | `morandi-editorial` | `peach_dawn_shore` | `#4F4D67` | `#F5B9B8` | `#547A93` | `bio-med`, `inter-soc`, `mat-chem` |
 | `morandi-editorial` | `apricot_lotus_breeze` | `#354B74` | `#C86B76` | `#739DCF` | `bio-med`, `ai-comp`, `inter-soc`, `energy-env` |
+| `morandi-editorial` | `iris_garden` | `#574482` | `#EE677B` | `#8470C5` | `bio-med`, `inter-soc`, `ai-comp`, `mat-chem` |
 | `pastel-wash` | `ocean_mist` | `#5878A6` | `#F4A7AE` | `#A6D0C6` | `energy-env`, `mat-chem`, `bio-med`, `ai-comp` |
 | `pastel-wash` | `jade_peach_silk` | `#4B8380` | `#E1BCA9` | `#67A6BC` | `bio-med`, `mat-chem`, `energy-env` |
 | `diverging-editorial` | `twilight_terracotta` | `#645AA0` | `#DF8F79` | `#4973A8` | `ai-comp`, `phys-eng`, `energy-env`, `inter-soc` |
 | `diverging-editorial` | `cobalt_flame` | `#497AB7` | `#F27144` | `#FCB567` | `phys-eng`, `energy-env`, `ai-comp`, `bio-med` |
+| `diverging-editorial` | `twilight_bay` | `#2F477F` | `#DA6155` | `#368D9B` | `energy-env`, `ai-comp`, `phys-eng`, `bio-med`, `inter-soc` |
 | `vivid-qualitative` | `nature_vivid` | `#3182BD` | `#D95F02` | `#984EA3` | `bio-med`, `ai-comp`, `phys-eng`, `mat-chem`, `inter-soc` |
 | `vivid-qualitative` | `phylogeny_jewel` | `#0E998A` | `#810F7C` | `#ED7D31` | `bio-med`, `energy-env`, `inter-soc` |
 | `vivid-qualitative` | `okabe_ito_cns` | `#0072B2` | `#D55E00` | `#009E73` | all (`bio-med`, `ai-comp`, `mat-chem`, `phys-eng`, `energy-env`, `inter-soc`) |
 | `editorial-monochrome` | `abyssal_teal` | `#008B82` | `#3D3539` | `#0F9EA8` | `bio-med`, `ai-comp`, `mat-chem`, `phys-eng` |
 | `editorial-monochrome` | `blush_creek` | `#0F3C5A` | `#ED9393` | `#6095AA` | `bio-med`, `mat-chem`, `phys-eng`, `ai-comp` |
+| `editorial-monochrome` | `glacier_blues` | `#263C80` | `#57A5D4` | `#8AD1DE` | `phys-eng`, `ai-comp`, `energy-env`, `bio-med` |
 | `earth-organic` | `apricot_bay` | `#914B43` | `#89B7AA` | `#ECB35A` | `energy-env`, `bio-med`, `inter-soc` |
+| `earth-organic` | `coral_sunset` | `#913857` | `#F38164` | `#F6AB69` | `bio-med`, `energy-env`, `inter-soc`, `mat-chem` |
+| `earth-organic` | `lime_oolong` | `#205B51` | `#F2AA47` | `#90B957` | `energy-env`, `bio-med`, `mat-chem`, `inter-soc` |
 
 *(Custom or AI-designed palettes—such as monochrome charcoal `#2B3440` + one focal vermilion/cobalt/plum accent—are equally first-class: pass a custom dict or `custom_overrides` to `save_project_palette()` once confirmed by the author.)*
 

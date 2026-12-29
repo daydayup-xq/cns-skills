@@ -4,7 +4,7 @@ Self-contained CNS (Cell / Nature / Science) results-figure toolkit.
 
 Provides:
 - Bundled Helvetica-metric Nimbus Sans font registration with zero DejaVu fallback
-- Workspace palette discovery, persistence, and 22 curated CNS palettes with constrained random selection
+- Workspace palette discovery, persistence, and 28 curated CNS palettes with constrained random selection
 - Physical-millimeter layout geometry (never bbox_inches="tight")
 - Compact experimental/analytical workflow micro-schematic & cropped text-free icon helpers
 - Plotted-data SHA-256 invariance verification & PyMuPDF QA audit
@@ -498,6 +498,116 @@ CNS_PALETTES: dict[str, dict[str, Any]] = {
         "grid": "#EAEFF4",
         "categorical": ["#354B74", "#C86B76", "#739DCF", "#DDA7A7", "#73626C", "#AFCCDA", "#74849E", "#FAE6CD"],
     },
+    "mint_sea_salt": {
+        "name": "mint_sea_salt",
+        "style": "balanced-cns",
+        "disciplines": ("bio-med", "energy-env", "ai-comp", "mat-chem"),
+        "description": "Crisp marine-blue, seafoam-mint, and fresh citron palette suited for UMAP clouds, stacked bars, and clean proportion rings.",
+        "primary": "#18679B",
+        "secondary": "#4BAAC7",
+        "accent": "#34AC89",
+        "positive": "#34AC89",
+        "negative": "#18679B",
+        "neutral": "#8297A3",
+        "muted": "#C5DCE2",
+        "surface_tint": "#F2F9FA",
+        "ink": "#182630",
+        "line": "#2C4250",
+        "grid": "#E6EFF2",
+        "categorical": ["#18679B", "#4BAAC7", "#87D9C5", "#34AC89", "#B5D86A"],
+    },
+    "coral_sunset": {
+        "name": "coral_sunset",
+        "style": "earth-organic",
+        "disciplines": ("bio-med", "energy-env", "inter-soc", "mat-chem"),
+        "description": "Warm berry-plum to coral-apricot and butter-gold progression tailored for violins, boxplots, and beeswarm distributions.",
+        "primary": "#913857",
+        "secondary": "#F38164",
+        "accent": "#F6AB69",
+        "positive": "#D95561",
+        "negative": "#913857",
+        "neutral": "#96868A",
+        "muted": "#EBD3C8",
+        "surface_tint": "#FDF5F3",
+        "ink": "#2A1E23",
+        "line": "#47333B",
+        "grid": "#F2EAE8",
+        "categorical": ["#913857", "#D95561", "#F38164", "#F6AB69", "#F9D88B"],
+    },
+    "glacier_blues": {
+        "name": "glacier_blues",
+        "style": "editorial-monochrome",
+        "disciplines": ("phys-eng", "ai-comp", "energy-env", "bio-med"),
+        "description": "Ordered deep-indigo to glacier-cyan and frost-mint gradient ideal for clustered heatmaps, bubble matrices, and 2D density contours.",
+        "primary": "#263C80",
+        "secondary": "#57A5D4",
+        "accent": "#8AD1DE",
+        "positive": "#366FB0",
+        "negative": "#263C80",
+        "neutral": "#8496A8",
+        "muted": "#C4DCE6",
+        "surface_tint": "#F3F9FB",
+        "ink": "#182233",
+        "line": "#2C3C55",
+        "grid": "#E7EFF4",
+        "categorical": ["#263C80", "#366FB0", "#57A5D4", "#8AD1DE", "#D2F0E9"],
+    },
+    "iris_garden": {
+        "name": "iris_garden",
+        "style": "morandi-editorial",
+        "disciplines": ("bio-med", "inter-soc", "ai-comp", "mat-chem"),
+        "description": "Botanical iris-violet to wisteria-lavender and rose-coral sequence suited for ridge plots, overlapping densities, and rose diagrams.",
+        "primary": "#574482",
+        "secondary": "#EE677B",
+        "accent": "#8470C5",
+        "positive": "#8470C5",
+        "negative": "#EE677B",
+        "neutral": "#948FA6",
+        "muted": "#D5CEEB",
+        "surface_tint": "#F7F5FB",
+        "ink": "#241F31",
+        "line": "#3C3550",
+        "grid": "#ECEAF3",
+        "categorical": ["#574482", "#8470C5", "#A9A6ED", "#D995BF", "#EE677B"],
+        "diverging_stops": ["#574482", "#F7F5FB", "#EE677B"],
+    },
+    "lime_oolong": {
+        "name": "lime_oolong",
+        "style": "earth-organic",
+        "disciplines": ("energy-env", "bio-med", "mat-chem", "inter-soc"),
+        "description": "Deep oolong-teal through forest-jade and matcha-lime to warm amber-tea tones for grouped bars, lollipops, and treemaps.",
+        "primary": "#205B51",
+        "secondary": "#F2AA47",
+        "accent": "#90B957",
+        "positive": "#438A67",
+        "negative": "#F2AA47",
+        "neutral": "#88968D",
+        "muted": "#D2DEC8",
+        "surface_tint": "#F5F8F4",
+        "ink": "#1B2925",
+        "line": "#2E443D",
+        "grid": "#E9EFEA",
+        "categorical": ["#205B51", "#438A67", "#90B957", "#D5D96B", "#F2AA47"],
+    },
+    "twilight_bay": {
+        "name": "twilight_bay",
+        "style": "diverging-editorial",
+        "disciplines": ("energy-env", "ai-comp", "phys-eng", "bio-med", "inter-soc"),
+        "description": "Coastal twilight-navy and harbor-teal contrasted with warm ochre and terracotta for multi-series trends, streamgraphs, and dumbbells.",
+        "primary": "#2F477F",
+        "secondary": "#DA6155",
+        "accent": "#368D9B",
+        "positive": "#368D9B",
+        "negative": "#DA6155",
+        "neutral": "#8694A1",
+        "muted": "#C5D9DC",
+        "surface_tint": "#F4F7FA",
+        "ink": "#1D2636",
+        "line": "#313F57",
+        "grid": "#E8EEF3",
+        "categorical": ["#2F477F", "#368D9B", "#69C5B0", "#E9AD53", "#DA6155"],
+        "diverging_stops": ["#2F477F", "#F4F7FA", "#DA6155"],
+    },
 }
 
 
@@ -546,7 +656,7 @@ def get_orthogonal_cmap(
 
     # Check if categorical focal color already lives in the teal/green-cyan family
     r, g, b = to_rgb(primary)
-    teal_dominant = pname in {"emerald_teal", "phylogeny_jewel", "abyssal_teal", "jade_peach_silk"} or (
+    teal_dominant = pname in {"emerald_teal", "phylogeny_jewel", "abyssal_teal", "jade_peach_silk", "lime_oolong"} or (
         g > r + 0.08 and g >= b * 0.88
     )
 
@@ -739,7 +849,7 @@ def pick_curated_palette(
     seed: int | None = None,
 ) -> dict[str, Any]:
     """
-    Constrained random picker over the 22 curated CNS palettes.
+    Constrained random picker over the 28 curated CNS palettes.
     Filters by optional `style`, `discipline`, and `exclude`, falling back gracefully
     (dropping `style`, then `discipline`, then `exclude`) if no preset matches.
     """
@@ -825,7 +935,7 @@ def ensure_project_palette(
     - Reuse locked `figures_final/palette.json` unchanged whenever it exists.
     - Infer and lock palette clues found in existing workspace `.svg`/`.py` files.
     - Otherwise, when `default_preset` is None or `"auto"`, randomly select a
-      discipline-appropriate preset from the 22 curated CNS palettes and lock it;
+      discipline-appropriate preset from the 28 curated CNS palettes and lock it;
       when an explicit preset name or bespoke palette mapping (e.g., for subjects
       with inherent natural/canonical colors such as anatomy or Earth) is given,
       persist that palette directly only when no lock or inferred workspace palette exists.

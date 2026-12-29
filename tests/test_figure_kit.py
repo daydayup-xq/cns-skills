@@ -53,7 +53,7 @@ class TestCNSFigureKit(unittest.TestCase):
             warn_data = json.loads(warn_path.read_text(encoding="utf-8"))
             self.assertIn("contrast_warning", warn_data)
 
-            # All 22 built-in presets pass deuteranopia separation checks cleanly
+            # All 28 built-in presets pass deuteranopia separation checks cleanly
             for pname in cns.CNS_PALETTES:
                 pf = cns.save_project_palette(tpath, pname)
                 pdata = json.loads(pf.read_text(encoding="utf-8"))
@@ -94,9 +94,11 @@ class TestCNSFigureKit(unittest.TestCase):
         )
         color_keys = ("primary", "secondary", "accent", "positive", "negative", "neutral", "muted", "ink", "line", "grid")
 
-        self.assertEqual(len(cns.CNS_PALETTES), 22)
+        self.assertEqual(len(cns.CNS_PALETTES), 28)
         for legacy in ("coral_slate", "sapphire_amber", "emerald_teal", "iris_rose", "okabe_ito_cns"):
             self.assertIn(legacy, cns.CNS_PALETTES)
+        for added in ("mint_sea_salt", "coral_sunset", "glacier_blues", "iris_garden", "lime_oolong", "twilight_bay"):
+            self.assertIn(added, cns.CNS_PALETTES)
         for pname, pal in cns.CNS_PALETTES.items():
             for rk in required_keys:
                 self.assertIn(rk, pal, f"{pname} missing key '{rk}'")
