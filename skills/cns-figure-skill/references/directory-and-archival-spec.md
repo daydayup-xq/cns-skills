@@ -87,22 +87,23 @@ verify_untouched_figures("figures_final", snap)
 
 ## 3. Optional R (`ggplot2` + `patchwork`) Equivalence Template
 
-Use Python (`cns_figure_kit.py`) by default. If a project explicitly requires R (`ggplot2` / `patchwork` / `ComplexHeatmap`), preserve the same fixed millimeter canvas, Nimbus/Helvetica typography, `cairo_pdf`/`svglite` vector devices, and `figures_final/FigX/` bundle schema:
+Use Python (`cns_figure_kit.py`) by default. If a project explicitly requires R (`ggplot2` / `patchwork` / `ComplexHeatmap`), preserve the same fixed millimeter canvas, selected print family, `cairo_pdf`/`svglite` vector devices, and `figures_final/FigX/` bundle schema:
 
 ```r
 library(ggplot2)
 library(patchwork)
 library(svglite)
 
-theme_cns <- function(base_size = 6.5) {
-  # On headless Linux, register bundled Nimbus Sans via sysfonts::font_add() / showtext
-  theme_classic(base_size = base_size, base_family = "Nimbus Sans") +
+theme_cns <- function(base_size = 7.5, family = Sys.getenv("CNS_FIGURE_FONT", "Arial")) {
+  # Pass the same installed family as the Python renderer.
+  theme_classic(base_size = base_size, base_family = family) +
     theme(
       axis.line = element_line(linewidth = 0.30, colour = "#303A40"),
       axis.ticks = element_line(linewidth = 0.25, colour = "#303A40"),
-      axis.text = element_text(size = 5.8, colour = "#303A40"),
-      axis.title = element_text(size = 6.5, colour = "#1F2429"),
-      plot.title = element_text(size = 7.0, face = "bold", colour = "#1F2429"),
+      legend.text = element_text(size = 6.5),
+      axis.text = element_text(size = 6.5, colour = "#303A40"),
+      axis.title = element_text(size = 7.5, colour = "#1F2429"),
+      plot.title = element_text(size = 8.0, face = "bold", colour = "#1F2429"),
       legend.background = element_blank(),
       legend.key = element_blank(),
       plot.background = element_rect(fill = "#FFFFFF", colour = NA)

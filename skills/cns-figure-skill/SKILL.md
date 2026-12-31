@@ -1,6 +1,6 @@
 ---
 name: cns-figure-skill
-description: "Unified full-manuscript scientific figure skill for Cell, Nature, Science (CNS), sub-journals, and top conferences. Cleanly routes between two dedicated engines sharing one locked palette and writer handoff: Mode 1 (Figure 1, study overview, mechanism, architecture, and graphical abstracts via live CNS Gallery anchoring, orthogonal Visual Language x Compositional Topology routing, optional text-free transparent AI icons, Frontend HTML/CSS/SVG with TrueType Helvetica-metric fonts, vector PDF/SVG/PNG, and on-demand editable PPTX) and Mode 2 (data-driven composite results figures Fig. 2-N in exact-mm Matplotlib/Nimbus Sans vector geometry with Source_Data provenance, optional composite density guidance, semantic icons, and task-native mini-schematics)."
+description: "Unified full-manuscript scientific figure skill for Cell, Nature, Science (CNS), sub-journals, and top conferences. Cleanly routes between two dedicated engines sharing one locked palette and writer handoff: Mode 1 (Figure 1, study overview, mechanism, architecture, and graphical abstracts via live CNS Gallery anchoring, orthogonal Visual Language x Compositional Topology routing, optional text-free transparent AI icons, Frontend HTML/CSS/SVG with system fonts, vector PDF/SVG/PNG, and on-demand editable PPTX) and Mode 2 (data-driven composite results figures Fig. 2-N in exact-mm Matplotlib vector geometry with Source_Data provenance, optional composite density guidance, semantic icons, and task-native mini-schematics)."
 license: "MIT (scripts & docs); AGPL-3.0 with font-embedding exception (assets/fonts)"
 metadata:
   version: "2.5.0-beta"
@@ -11,6 +11,8 @@ metadata:
 # CNS Figure Skill (`cns-figure-skill` v2.5) — Unified Fig. 1 & Results Figure Suite
 
 Create publication-grade **Cell**, **Nature**, **Science** (CNS), sub-journal, and top-conference figures across any scientific or engineering discipline using **one skill with two strictly separated rendering workflows**.
+
+**Print typography for both modes** — Check `cns.figure_font()` at first use. Default to Arial, then Times New Roman. Honor the author's font via `CNS_FIGURE_FONT`. If neither is installed, request [local setup](references/text-economy-and-typography.md#2-print-fonts) before final delivery. At final width use 6.5 pt ticks, legends and notes, 7.5 pt labels, 8 pt titles and bold panel letters. Prefer fewer ticks, shorter labels and more space over shrinking text. Respect venue limits.
 
 **Shared palette rule** ([protocol & swatches](references/schematics-icons-and-palettes.md)) — apply in order, including Hybrid:
 
@@ -73,11 +75,11 @@ Lock four basics silently before coding (read `figures_final/STORY_OUTLINE.md` o
 1. **Tier 1 (Canvas)**: `2–5` word titles (`<= 42` chars axis labels), `1–2` concise stats callouts, and explicit directional `Δ` sign conventions.
 2. **Tier 2 (`FIGURE_LEGENDS.md`)**: Telegraphic `80–280` words per figure (`Main` and each `Extended Data` block audited independently by `check_legend_completeness()`) covering subject, `n`, dispersion/error-bar definition (`SD/SEM/CI/IQR`), and statistical tests (or `"All panels are descriptive."`).
 3. **Tier 3 (`README.md`)**: Keep setup, key numbers and claim limits in the four-section handoff below.
-4. **Zero-Fallback Font Discipline**: `install_cns_style()` registers bundled `NimbusSans-*.otf` (`pdf.fonttype=42`, `svg.fonttype="none"`). Forbid raw Unicode sub/superscripts (`₁`, `₂`, `₀`, `⁺`, `⁻`) — use Matplotlib mathtext (`r"$\log_{10}$"`) and Unicode `−`.
+4. **Zero-Fallback Font Discipline**: `install_cns_style()` uses the selected family (`pdf.fonttype=42`, `svg.fonttype="none"`). Forbid raw Unicode sub/superscripts (`₁`, `₂`, `₀`, `⁺`, `⁻`) — use Matplotlib mathtext (`r"$\log_{10}$"`) and Unicode `−`.
 
 ### Step 5 — Mode 2 Automated + Tiered Visual QA Loop
 
-1. Capture `sig = cns.plotted_data_signature(fig)` before cosmetic edits. Always export via `export_and_audit(fig, out_prefix, expected_data_sig=sig)`. This enforces data-signature invariance, `NimbusSans` fonts (report skipped PDF checks if `pymupdf_available=False`), `outside_text == []`, `unicode_issues == []`, and advisory checks for crowded headers and `> 16 mm` outer dead whitespace. Optional secondary check: `fig1.audit_pdf_print(pdf_path, expected_width_mm=W_MM)` checks Type 3 fonts and flags possible line/curve crossings in `line_through_text` even when `ok=True`.
+1. Capture `sig = cns.plotted_data_signature(fig)` before cosmetic edits. Always export via `export_and_audit(fig, out_prefix, expected_data_sig=sig)`. This enforces data-signature invariance, the selected PDF family (report skipped PDF checks if `pymupdf_available=False`), `outside_text == []`, `unicode_issues == []`, and advisory checks for crowded headers and `> 16 mm` outer dead whitespace. Optional secondary check: `fig1.audit_pdf_print(pdf_path, expected_width_mm=W_MM)` checks Type 3 fonts and flags possible line/curve crossings in `line_through_text` even when `ok=True`.
 2. **Tiered Visual Check**: Always inspect every rendered PNG directly; run 1 round of zero-context multimodal blind review ([references/visual-blind-review-prompt.md](references/visual-blind-review-prompt.md)) on new or structurally redesigned `Main` figures unless fast direct delivery or a minor tweak is requested.
 
 ---

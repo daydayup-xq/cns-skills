@@ -69,7 +69,7 @@ Skip on minor surgical edits to an existing Fig. 1. For new figures, anchor layo
 ## Stage 3 — Publication Craft & SVG Micro-Playbook
 
 1. **Positive SVG Craft**:
-   - Pick a clean `viewBox` (`~5–7 px/mm`, e.g., `915`–`1120` wide for full column) and check `compute_svg_font_scale(W_MM, viewbox_width)` before placing strokes (`>= recommended_min_stroke_px_0_4pt`; watch out for `<g transform="scale(...)">` shrinking strokes!) and text (`8 pt` bold panel letters, `6.5–7.0 pt` primary labels, `5.2–6.0 pt` secondary annotations).
+   - Pick a clean `viewBox` (`~5–7 px/mm`, e.g., `915`–`1120` wide for full column) and check `compute_svg_font_scale(W_MM, viewbox_width)` before placing strokes (`>= recommended_min_stroke_px_0_4pt`; watch out for `<g transform="scale(...)">` shrinking strokes!) and text (`8 pt` bold panel letters, `7.5–8 pt` primary labels, `6.5–7 pt` secondary annotations).
    - Use compact `<marker>` arrowheads (`4–7 px`) with **`refX` placed inside the wide base** (e.g., `fig1.svg_arrow_marker_def("arr", "#1F2429")` with `refX="1.8"` + `stroke-linecap="butt"`, terminating the line `~5 px` before the target — never place `refX` near the narrow tip or the stroke will poke out past the arrowhead!), orthogonal or gentle Bézier connectors keeping `>= 3 px` clearance from text/nodes, and solid vs. dashed strokes for primary vs. secondary/feedback flows.
    - Build depth through subtle `<linearGradient>` shading or `5–12%` opacity tonal washes rather than heavy borders or drop shadows.
 2. **Zero Top Banner & Heading Restraint**: Never render a top figure title banner, `"Figure 1"`, or journal/conference names on the canvas. Start at `2–3%` tight margins. Label multi-panel figures (`>= 2` panels) with crisp `8 pt` bold panel letters (`a, b, c` Nature / `A, B, C` Cell & Science / `(a), (b)` Conference) without sentence-long bold headings; for a single unified continuous schematic, **omit panel letters entirely**. Move prose to `FIGURE_LEGENDS.md`.
@@ -79,7 +79,7 @@ Skip on minor surgical edits to an existing Fig. 1. For new figures, anchor layo
    - **Domain framing over slide-deck chrome**: Avoid thick uniform cartoon outlines, heavy gray T/cross grid dividers, nested box-in-box clutter, and decorative stacked card/banner walls when continuous spatial structure or open technical whitespace fits the science better.
    - **Visual structure over prose boxes**: Convey mechanisms through spatial flow, state transitions, and visual structure rather than multi-line prose bullet lists stuffed inside boxes; keep node labels concise (typically 1–2 short lines).
 4. **TrueType Print Fonts & Exact Subscripts**:
-   - Wrap via `wrap_cns_svg_html(svg_markup, width_mm=W_MM, journal=JOURNAL, embed_fonts=True, prefer_truetype=True)` (prefers Helvetica-metric TrueType fonts and falls back to bundled `NimbusSans-*.otf` on bare servers).
+   - Wrap via `wrap_cns_svg_html(svg_markup, width_mm=W_MM, journal=JOURNAL, embed_fonts=True, prefer_truetype=True)` (uses the selected local family and embeds only the bundled preview fallback).
    - Keep body `<text>` within `5.0–9.0 pt` printed size; use `<tspan dy="..." font-size="...">` for sub/superscripts and true minus `−`. Forbid raw Unicode `₁₂₀⁺⁻` and rare math glyphs absent from standard Helvetica/Arial TrueType (`∈`, `∝`, `⇌`, script `𝒜`) that trigger Chromium Type 3 fallback — draw arrows/symbols as SVG paths or standard ASCII/Greek so `type3_count == 0`.
    - Set `preserveAspectRatio="xMidYMid meet"` on every `<image>` element.
 

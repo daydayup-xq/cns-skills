@@ -40,6 +40,8 @@ from PIL import Image, ImageDraw, ImageFont
 try:
     from cns_figure_kit import (
         CNS_PALETTES,
+        figure_font,
+        font_postscript_names,
         _get_fitz,
         detect_unicode_fallback_chars,
         ensure_project_palette,
@@ -54,6 +56,8 @@ except ImportError:  # pragma: no cover - direct module import fallback
         sys.path.insert(0, str(_SCRIPT_DIR))
     from cns_figure_kit import (  # type: ignore[no-redef]
         CNS_PALETTES,
+        figure_font,
+        font_postscript_names,
         _get_fitz,
         detect_unicode_fallback_chars,
         ensure_project_palette,
@@ -551,56 +555,12 @@ def slice_icon_sheet(
 # ---------------------------------------------------------------------------
 
 
-def _find_system_helvetica_metric_ttf() -> dict[tuple[int, str], Path]:
-    """Locate local TrueType Helvetica/Arial-metric fonts so Chromium embeds CID TrueType (zero Type 3)."""
-    candidates: list[dict[tuple[int, str], str]] = [
-        # Windows Arial TrueType
-        {
-            (400, "normal"): r"C:\Windows\Fonts\arial.ttf",
-            (700, "normal"): r"C:\Windows\Fonts\arialbd.ttf",
-            (400, "italic"): r"C:\Windows\Fonts\ariali.ttf",
-            (700, "italic"): r"C:\Windows\Fonts\arialbi.ttf",
-        },
-        # macOS Supplemental Arial TrueType
-        {
-            (400, "normal"): "/System/Library/Fonts/Supplemental/Arial.ttf",
-            (700, "normal"): "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-            (400, "italic"): "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
-            (700, "italic"): "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf",
-        },
-        # Linux Liberation Sans (exact Arial/Helvetica metrics, TrueType)
-        {
-            (400, "normal"): "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            (700, "normal"): "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-            (400, "italic"): "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
-            (700, "italic"): "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf",
-        },
-        {
-            (400, "normal"): "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-            (700, "normal"): "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-            (400, "italic"): "/usr/share/fonts/truetype/liberation2/LiberationSans-Italic.ttf",
-            (700, "italic"): "/usr/share/fonts/truetype/liberation2/LiberationSans-BoldItalic.ttf",
-        },
-    ]
-    for mapping in candidates:
-        found = {k: Path(v) for k, v in mapping.items() if Path(v).is_file()}
-        if (400, "normal") in found and (700, "normal") in found:
-            return found
-    return {}
-
-
 def build_nimbus_font_face_css(
     font_dir: str | Path | None = None,
     inline_base64: bool = True,
     prefer_truetype: bool = True,
 ) -> str:
-    """Build ``@font-face`` CSS rules for Helvetica-metric ``Nimbus Sans``.
-
-    When ``prefer_truetype=True`` (recommended for Chromium PDF export), uses bundled ``.ttf``
-    or local Helvetica-metric TrueType (Arial / Liberation Sans) first so Chrome embeds true
-    searchable CID TrueType (zero Type 3 glyph programs), falling back cleanly to bundled
-    ``NimbusSans-*.otf`` on bare headless servers.
-    """
+    """Embed only bundled fallback faces. System font files stay on their host."""
     fdir = Path(font_dir) if font_dir is not None else _font_dir()
     ttf_specs = (
         ("NimbusSans-Regular.ttf", 400, "normal"),
@@ -620,11 +580,6 @@ def build_nimbus_font_face_css(
         bundled_ttf = [(fdir / fn, w, st, "font/ttf", "truetype") for fn, w, st in ttf_specs if (fdir / fn).is_file()]
         if bundled_ttf:
             chosen = bundled_ttf
-        else:
-            sys_ttf = _find_system_helvetica_metric_ttf()
-            if sys_ttf:
-                chosen = [(p, w, st, "font/ttf", "truetype") for (w, st), p in sys_ttf.items()]
-
     if not chosen:
         chosen = [(fdir / fn, w, st, "font/otf", "opentype") for fn, w, st in otf_specs if (fdir / fn).is_file()]
 
@@ -657,6 +612,7 @@ def compute_svg_font_scale(width_mm: float = 183.0, viewbox_width: float = 1120.
         "pt_per_svg_px": round(pt_per_svg_px, 5),
         "svg_px_per_pt": round(svg_px_per_pt, 5),
         "recommended_min_px_5pt": round(5.0 * svg_px_per_pt, 2),
+        "recommended_label_px_7_5pt": round(7.5 * svg_px_per_pt, 2),
         "recommended_body_px_6_5pt": round(6.5 * svg_px_per_pt, 2),
         "recommended_panel_letter_px_8pt": round(8.0 * svg_px_per_pt, 2),
         "recommended_min_stroke_px_0_4pt": round(0.4 * svg_px_per_pt, 2),
@@ -683,6 +639,14 @@ def wrap_cns_svg_html(
     else:
         h_mm = round(w_mm * 0.68, 2)
 
+    family = figure_font()
+    stack = "'Nimbus Sans', sans-serif"
+    if family != "Nimbus Sans":
+        stack = f"'{family}', {stack}"
+    # Carry the selected family with the SVG, even when it is extracted on another host.
+    svg_markup = re.sub(r"(<svg\b[^>]*>)", lambda m: m[1] +
+                        f"<style>text, tspan {{ font-family: {stack} !important; }}</style>",
+                        svg_markup, count=1, flags=re.I)
     font_css = build_nimbus_font_face_css(inline_base64=True, prefer_truetype=prefer_truetype) if embed_fonts else ""
     return (
         "<!DOCTYPE html>\n"
@@ -694,9 +658,8 @@ def wrap_cns_svg_html(
         f"{font_css}\n"
         f"    @page {{ size: {w_mm:.2f}mm {h_mm:.2f}mm; margin: 0; }}\n"
         "    * { box-sizing: border-box; }\n"
-        "    html, body { margin: 0; padding: 0; font-family: 'Nimbus Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; }\n"
-        "    svg { display: block; width: 100%; height: auto; background: #FFFFFF;\n"
-        "          font-family: 'Nimbus Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; }\n"
+        "    html, body { margin: 0; padding: 0; }\n"
+        "    svg { display: block; width: 100%; height: auto; background: #FFFFFF; }\n"
         "    @media print {\n"
         f"      html, body {{ width: {w_mm:.2f}mm; height: {h_mm:.2f}mm; overflow: hidden; }}\n"
         f"      svg {{ width: {w_mm:.2f}mm; height: {h_mm:.2f}mm; }}\n"
@@ -743,7 +706,7 @@ def extract_standalone_svg(html_path: str | Path, out_svg_path: str | Path, embe
         font_css = build_nimbus_font_face_css(inline_base64=True)
         style_tag = (
             f"<defs><style>{font_css}\n"
-            "text, tspan { font-family: 'Nimbus Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; }"
+            "svg { font-family: 'Nimbus Sans', sans-serif; }"
             "</style></defs>\n"
         )
         svg = re.sub(r"(<svg\b[^>]*>)", r"\1\n" + style_tag, svg, count=1)
@@ -874,6 +837,7 @@ def audit_svg_html(
     pt_per_px = scale["pt_per_svg_px"]
 
     has_nimbus_font = "Nimbus Sans" in raw
+    selected = re.search(r"text, tspan \{ font-family: '([^']+)'", raw)
     has_font_face = "@font-face" in raw
     if not has_nimbus_font:
         warnings.append("Font-family does not declare bundled 'Nimbus Sans'; typography may drift across OSes.")
@@ -979,6 +943,7 @@ def audit_svg_html(
         "width_mm": w_mm,
         "viewbox": [vb_x, vb_y, vb_w, vb_h],
         "font_scale": scale,
+        "font_family": selected.group(1) if selected else None,
         "has_nimbus_font": has_nimbus_font,
         "has_embedded_font_face": has_font_face,
         "text_count": text_count,
@@ -1051,7 +1016,11 @@ def audit_pdf_print(
         type3_count = 0
         unembedded_fonts: list[str] = []
         embedded_fonts: list[str] = []
+        family = figure_font()
+        expected = font_postscript_names(family)
         for _, ext, kind, base, *_ in page.get_fonts(full=True):
+            if str(base).split("+")[-1] not in expected:
+                errors.append(f"Expected {family}, found PDF font {base}. Check installed browser fonts.")
             if kind == "Type3":
                 type3_count += 1
                 continue
@@ -1296,6 +1265,12 @@ def render_html_to_pdf_png(
 
 
 def _load_badge_font(size_px: int = 26) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    from matplotlib import font_manager as fm
+
+    family = figure_font()
+    if family != "Nimbus Sans":
+        prop = fm.FontProperties(family=[family], weight="bold")
+        return ImageFont.truetype(fm.findfont(prop, fallback_to_default=False), size=size_px)
     fdir = _font_dir()
     for cand in (fdir / "NimbusSans-Bold.otf", fdir / "NimbusSans-Regular.otf"):
         if cand.is_file():
@@ -1521,16 +1496,16 @@ def add_mm_textbox(
     w_mm: float,
     h_mm: float,
     text: str,
-    font_pt: float = 6.5,
+    font_pt: float = 7.5,
     bold: bool = False,
     italic: bool = False,
     color_hex: str = "#1F2429",
-    font_name: str = "Arial",
+    font_name: str | None = None,
     align: str = "left",
     valign: str = "top",
     canvas_scale: float = 1.0,
 ) -> Any:
-    """Add a native editable sans-serif textbox at exact millimeter coordinates."""
+    """Add a native editable textbox at exact millimeter coordinates."""
     pptx = _require_pptx()
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN  # type: ignore[import-not-found]
 
@@ -1558,7 +1533,7 @@ def add_mm_textbox(
         p.alignment = pp_align
         run = p.add_run()
         run.text = line
-        run.font.name = font_name
+        run.font.name = font_name or figure_font()
         run.font.size = pptx.util.Pt(font_pt * canvas_scale)
         run.font.bold = bold
         run.font.italic = italic

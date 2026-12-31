@@ -14,7 +14,7 @@ Always construct canvases in physical millimeters (`make_mm_figure`, `ax_mm`). N
 Baseline spacing and typography:
 - Outer canvas safe margins: `>= 2.0 mm` left/right, `>= 3.0 mm` top/bottom; avoid leaving `> 16 mm` of outer dead whitespace.
 - Structural gutter between unrelated panels: `6.0–9.0 mm`; internal gutter within a related sub-cluster: `2.5–4.5 mm`.
-- Minimum printed font size at `100%` column width: `5.0 pt` (`5.4–6.0 pt` ticks, `6.5 pt` axis labels, `7.0 pt` titles, `8.0 pt` panel identifiers).
+- Minimum printed font size at `100%` column width: `5.0 pt` (`6.5 pt` ticks, `7.5 pt` axis labels, `8.0 pt` titles, `8.0 pt` panel identifiers).
 
 ---
 

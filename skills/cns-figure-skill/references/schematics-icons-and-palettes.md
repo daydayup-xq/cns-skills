@@ -71,7 +71,7 @@ When a results figure introduces a specialized downstream task, generalization s
 - **Borderless Experimental or Sampling Timeline** *(in vivo studies, cycling/aging protocols, field campaigns)*: A single crisp horizontal axis (`t_0 — t_1 — t_n`) with subtle event arrows and 1–2 minimalist specimen/apparatus glyphs — zero enclosing boxes.
 
 Craft guardrails:
-- Draw natively in Matplotlib vector (`Polygon`, `PathPatch`, `FancyArrowPatch`, `Rectangle`, `Circle`, crisp `Nimbus Sans`, optional `3.5–6 mm` transparent RGBA emblems via `add_rgba_icon()`) so typography and palette match the quantitative panels seamlessly. (Reserve `draw_workflow_node()` for compact single-label pills, never a 4-box wall.)
+- Draw natively in Matplotlib vector (`Polygon`, `PathPatch`, `FancyArrowPatch`, `Rectangle`, `Circle`, the selected family, optional `3.5–6 mm` transparent RGBA emblems via `add_rgba_icon()`) so typography and palette match the quantitative panels seamlessly. (Reserve `draw_workflow_node()` for compact single-label pills, never a 4-box wall.)
 - Keep `<= 20–25%` of total figure area, borderless `#FFFFFF` ground, muted semantic tints echoing the data panels below, and **zero fabricated benchmark numbers inside the schematic**.
 
 ---
@@ -94,6 +94,6 @@ Minimalist transparent symbol logos (e.g., organism/species silhouettes, organ/t
    add_rgba_icon(ax, "icons/item_a.png", xy=(-0.08, idx), width_mm=4.5, xycoords=ax.get_yaxis_transform(), box_alignment=(1.0, 0.5))
    ```
    - Size semantic logos subtly (`3.5–7.0 mm` wide) so they clarify categories without competing with plotted data; never reuse one icon for two distinct concepts.
-   - Add all text labels via `ax.text(...)` / `text_mm(...)` in `Nimbus Sans` so PDF text remains razor-sharp and searchable.
+   - Add all text labels via `ax.text(...)` / `text_mm(...)` in the selected family so PDF text remains razor-sharp and searchable.
 4. **Offline / No-Imagegen Pure-Vector Fallback**:
    - When no image generator is available, construct crisp geometric vector badges with `FancyBboxPatch`, `Polygon`, `Circle`, and `PathPatch` using the locked project palette.

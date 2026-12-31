@@ -24,20 +24,19 @@ A results figure is a visual instrument, not an abstract. Keep canvas text crisp
 
 ---
 
-## 2. Bundled Nimbus Sans Typography & Zero DejaVu Policy
+## 2. Print fonts
 
-Headless Linux servers often lack licensed `Helvetica` and `Arial`, causing `matplotlib` to fall back silently to wide `DejaVu Sans`—inflating axis widths and shifting line wraps inconsistently across machines.
+Use one family across plots, math, diagrams and slides. Default to Arial, then Times New Roman. An explicit `CNS_FIGURE_FONT` must be installed. Check once from the skill directory with `PYTHONPATH=scripts python3 -c "import cns_figure_kit as c; print(c.figure_font())"`.
 
-`cns_figure_kit.install_cns_style()` bundles `NimbusSans-{Regular,Bold,Italic,BoldItalic}.otf` directly inside `assets/fonts/` and registers them via `matplotlib.font_manager.fontManager.addfont(...)`, setting:
-- `pdf.fonttype = 42` (embedded TrueType/OpenType searchable fonts, never broken Type 3 bitmaps)
-- `svg.fonttype = "none"` (real editable text in Inkscape / Illustrator)
-- `mathtext.fontset = "custom"` with `Nimbus Sans` for roman, italic, bold, and sans math glyphs
+If both are missing, the bundled Nimbus Sans supports previews. Before final delivery ask the user to install licensed regular, bold, italic and bold italic faces locally. On Linux use the distribution's Microsoft Core Fonts installer or place licensed files under `~/.local/share/fonts/`, run `fc-cache -f` and restart the renderer with a fresh Matplotlib cache. Never commit local font files. HTML, editable SVG and PPTX reference local fonts. Check the PDF on the rendering host for the actual embedded family and unexpected substitutions.
+
+At final print width start with 6.5 pt ticks, legends and notes, 7.5 pt primary labels, 8 pt titles and panel letters. With room, try 7 pt and 8 pt for the first two levels. Remove redundant labels and reflow dense panels first. Reserve 5–6 pt for unavoidable details within venue limits. Review again after resizing.
 
 ### Forbidden Unicode Subscripts & Superscripts (`DejaVuSans` Traps)
 
-Even with `Nimbus Sans` registered globally, **raw Unicode sub/superscript glyphs** (`₁`, `₂`, `₀`, `⁺`, `⁻`, `ₙ`) do **not** exist in `NimbusSans-Regular.otf`. A single `₁` anywhere in a title silently forces Matplotlib to embed `DejaVuSans` into the PDF!
+Raw Unicode subscripts and superscripts can trigger glyph substitution. Use mathtext and verify the PDF font list.
 
-| Never write raw Unicode | Always write Nimbus mathtext / supported glyphs |
+| Never write raw Unicode | Use mathtext / supported glyphs |
 |---|---|
 | `log₁₀(P)` / `log₂FC` | `r"$\log_{10}(P)$"` / `r"$\log_{2}\mathrm{FC}$"` |
 | `10⁻³` / `Ca²⁺` / `R²` | `r"$10^{-3}$"` / `r"$\mathrm{Ca}^{2+}$"` / `r"$R^{2}$"` (use mathtext even for supported `²` and `³`) |

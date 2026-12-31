@@ -86,7 +86,7 @@ senior art director seeing ONLY the rendered PNG and caption.
 Evaluate strictly:
 1. Publication Frame & Typography: Free of top banner titles, leaked venue names,
    sentence-long panel titles, oversized PPT headings, and middle-dot (·) AI phrase
-   chains? Are body labels at crisp 5.0-7.5 pt print scale (panel letters / focal
+   chains? Are body labels at crisp 6.5–8 pt print scale where space permits (panel letters / focal
    headers <= 9.0 pt)?
 2. Anti-Cartoon & Visual Craft: Free of thick uniform black cartoon outlines, nested
    box-in-box cards, heavy gray T/cross dividers, decorative filler icons, crude low-fidelity

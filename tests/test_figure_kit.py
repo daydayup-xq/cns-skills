@@ -23,6 +23,40 @@ class TestCNSFigureKit(unittest.TestCase):
     def tearDown(self) -> None:
         plt.close("all")
 
+    def test_print_family_selection_and_readable_sizes(self) -> None:
+        import cns_fig1_kit as fig1
+        from types import SimpleNamespace
+
+        with mock.patch.dict("os.environ", CNS_FIGURE_FONT=""):
+            faces = [SimpleNamespace(name=n) for n in ("Times New Roman", "Arial")]
+            with mock.patch.object(cns.font_manager.fontManager, "ttflist", faces):
+                self.assertEqual(cns.figure_font(), "Arial")
+                faces.pop()
+                self.assertEqual(cns.figure_font(), "Times New Roman")
+                faces.clear()
+                with self.assertWarns(UserWarning):
+                    self.assertEqual(cns.figure_font(), "Nimbus Sans")
+        with mock.patch.dict("os.environ", CNS_FIGURE_FONT="Missing font XYZ"):
+            with self.assertRaises(ValueError):
+                cns.figure_font()
+        with mock.patch.dict("os.environ", CNS_FIGURE_FONT="DejaVu Sans"), tempfile.TemporaryDirectory() as tmp:
+            fig = cns.make_mm_figure(89, 66)
+            ax = cns.ax_mm(fig, 15, 14, 65, 42)
+            ax.plot([0, 1], [1, 2], label="Reference")
+            ax.set_xlabel("Time")
+            ax.set_title("Response")
+            legend = ax.legend()
+            fig.canvas.draw()
+            self.assertEqual(ax.xaxis.label.get_fontfamily(), ["DejaVu Sans"])
+            self.assertEqual([a.get_fontsize() for a in (ax.title, ax.xaxis.label,
+                             ax.get_xticklabels()[0], legend.get_texts()[0])], [8, 7.5, 6.5, 6.5])
+            path = Path(tmp) / "test.html"
+            path.write_text(fig1.wrap_cns_svg_html('<svg viewBox="0 0 400 200"></svg>'))
+            svg = fig1.extract_standalone_svg(path, path.with_suffix(".svg"))
+            self.assertIn("font-family: 'DejaVu Sans'", svg.read_text())
+            self.assertNotIn("data:font/ttf", svg.read_text())
+        cns.install_cns_style()
+
     def test_pruned_non_universal_helpers_absent(self) -> None:
         removed = (
             "panel_heading",

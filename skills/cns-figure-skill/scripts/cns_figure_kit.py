@@ -3,7 +3,7 @@
 Self-contained CNS (Cell / Nature / Science) results-figure toolkit.
 
 Provides:
-- Bundled Helvetica-metric Nimbus Sans font registration with zero DejaVu fallback
+- Shared print typography with explicit font selection
 - Workspace palette discovery, persistence, and 28 curated CNS palettes with constrained random selection
 - Physical-millimeter layout geometry (never bbox_inches="tight")
 - Compact experimental/analytical workflow micro-schematic & cropped text-free icon helpers
@@ -13,6 +13,8 @@ Provides:
 
 from __future__ import annotations
 
+import os
+import warnings
 import csv
 import datetime as _dt
 import hashlib
@@ -55,10 +57,37 @@ def _get_fitz() -> Any | None:
 SKILL_DIR = Path(__file__).resolve().parent.parent
 FONT_DIR = SKILL_DIR / "assets" / "fonts"
 
-FONT_WHITELIST = ("NimbusSans", "Helvetica", "Arial")
+FONT_WHITELIST = ("NimbusSans", "Helvetica", "Arial", "TimesNewRoman")
+
+
+def figure_font() -> str:
+    """Resolve one family for plots, schematics and editable slides."""
+    requested = os.getenv("CNS_FIGURE_FONT", "").strip()
+    names = {f.name.casefold(): f.name for f in font_manager.fontManager.ttflist}
+    if requested:
+        if requested.casefold() not in names and requested != "Nimbus Sans":
+            raise ValueError(f"Install {requested!r} before drawing, then refresh the Matplotlib font cache.")
+        return names.get(requested.casefold(), requested)
+    for family in ("Arial", "Times New Roman"):
+        if family.casefold() in names:
+            return family
+    warnings.warn("Install Arial or Times New Roman for final figures. Preview uses bundled Nimbus Sans.", stacklevel=2)
+    return "Nimbus Sans"
+
+
+def font_postscript_names(family: str) -> set[str]:
+    """Return actual PDF face identifiers, including bold and italic variants."""
+    paths = {f.fname for f in font_manager.fontManager.ttflist if f.name == family}
+    if family == "Nimbus Sans":
+        paths.update(str(p) for p in FONT_DIR.glob("NimbusSans-*.otf"))
+    return {font_manager.get_font(path).postscript_name for path in paths}
+
 
 # Raw Unicode subscripts/superscripts & glyphs missing from NimbusSans-Regular
 FORBIDDEN_UNICODE_PATTERN = re.compile(r"[₁₂₃₄₅₆₇₈₉₀⁺⁻⁼⁽⁾ₐₑₒₓₕₖₗₘₙₚₛₜ]")
+
+PRINT_TYPE = dict(panel_label_size_pt=8.0, title_size_pt=8.0, axis_label_size_pt=7.5,
+                  tick_size_pt=6.5, annotation_size_pt=6.5)
 
 JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
     "nature": {
@@ -68,11 +97,7 @@ JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
         "single_col_mm": 89.0,
         "max_height_mm": 247.0,
         "panel_label_case": "lower",
-        "panel_label_size_pt": 8.0,
-        "title_size_pt": 7.0,
-        "axis_label_size_pt": 6.5,
-        "tick_size_pt": 5.8,
-        "annotation_size_pt": 5.8,
+        **PRINT_TYPE,
     },
     "cell": {
         "name": "Cell",
@@ -81,11 +106,7 @@ JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
         "single_col_mm": 85.0,
         "max_height_mm": 234.0,
         "panel_label_case": "upper",
-        "panel_label_size_pt": 8.0,
-        "title_size_pt": 7.0,
-        "axis_label_size_pt": 6.5,
-        "tick_size_pt": 5.8,
-        "annotation_size_pt": 5.8,
+        **PRINT_TYPE,
     },
     "science": {
         "name": "Science",
@@ -94,11 +115,7 @@ JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
         "single_col_mm": 57.0,
         "max_height_mm": 240.0,
         "panel_label_case": "upper",
-        "panel_label_size_pt": 8.0,
-        "title_size_pt": 7.0,
-        "axis_label_size_pt": 6.5,
-        "tick_size_pt": 5.8,
-        "annotation_size_pt": 5.8,
+        **PRINT_TYPE,
     },
     "conference": {
         "name": "Conference",
@@ -107,11 +124,7 @@ JOURNAL_PRESETS: dict[str, dict[str, Any]] = {
         "single_col_mm": 82.0,
         "max_height_mm": 230.0,
         "panel_label_case": "lower",
-        "panel_label_size_pt": 8.0,
-        "title_size_pt": 7.0,
-        "axis_label_size_pt": 6.5,
-        "tick_size_pt": 5.8,
-        "annotation_size_pt": 5.8,
+        **PRINT_TYPE,
     },
 }
 
@@ -961,11 +974,11 @@ _STYLE_INSTALLED = False
 
 
 def _enforce_fig_fonts_and_markers(fig: mpl.figure.Figure) -> None:
-    """Force Nimbus Sans on all text artists and convert empty-triangle glyphs on final export."""
+    """Apply the figure family on all text artists and convert empty-triangle glyphs on final export."""
     final_export = bool(getattr(fig, "_cns_final_export", False))
     for txt in fig.findobj(match=Text):
         try:
-            txt.set_fontfamily(["Nimbus Sans", "DejaVu Sans"])
+            txt.set_fontfamily(getattr(fig, "_cns_font", mpl.rcParams["font.family"]))
         except Exception:
             pass
         if not final_export or not txt.get_visible():
@@ -1005,7 +1018,7 @@ def _enforce_fig_fonts_and_markers(fig: mpl.figure.Figure) -> None:
 
 
 def install_cns_style(journal: str = "nature", font_dir: str | Path | None = None) -> dict[str, Any]:
-    """Register bundled NimbusSans fonts and configure flagship journal Matplotlib rcParams."""
+    """Resolve print fonts and configure flagship journal Matplotlib rcParams."""
     global _ORIG_FIG_DRAW, _STYLE_INSTALLED
     if journal not in JOURNAL_PRESETS:
         raise KeyError(f"Unknown journal preset '{journal}'. Options: {sorted(JOURNAL_PRESETS)}")
@@ -1018,11 +1031,12 @@ def install_cns_style(journal: str = "nature", font_dir: str | Path | None = Non
     if not loaded_fonts:
         raise FileNotFoundError(f"No bundled NimbusSans-*.otf fonts found in {fdir}")
 
+    family = figure_font()
     mpl.rcParams.update(
         {
             "text.usetex": False,
-            "font.family": "sans-serif",
-            "font.sans-serif": ["Nimbus Sans", "DejaVu Sans"],
+            "font.family": [family],
+            "font.sans-serif": [family],
             "font.size": preset["axis_label_size_pt"],
             "axes.titlesize": preset["title_size_pt"],
             "axes.titleweight": "bold",
@@ -1049,11 +1063,11 @@ def install_cns_style(journal: str = "nature", font_dir: str | Path | None = Non
             "ps.fonttype": 42,
             "svg.fonttype": "none",
             "mathtext.fontset": "custom",
-            "mathtext.rm": "Nimbus Sans",
-            "mathtext.it": "Nimbus Sans:italic",
-            "mathtext.bf": "Nimbus Sans:bold",
-            "mathtext.sf": "Nimbus Sans",
-            "mathtext.cal": "Nimbus Sans:italic",
+            "mathtext.rm": family,
+            "mathtext.it": family + ":italic",
+            "mathtext.bf": family + ":bold",
+            "mathtext.sf": family,
+            "mathtext.cal": family + ":italic",
         }
     )
 
@@ -1084,6 +1098,7 @@ def make_mm_figure(
     w_mm = float(width_mm) if width_mm is not None else float(preset["double_col_mm"])
     h_mm = float(height_mm)
     fig = plt.figure(figsize=(mm_to_in(w_mm), mm_to_in(h_mm)), facecolor="#FFFFFF")
+    fig._cns_font = mpl.rcParams["font.family"][0]
     fig._cns_journal = journal  # type: ignore[attr-defined]
     fig._width_mm = w_mm  # type: ignore[attr-defined]
     fig._height_mm = h_mm  # type: ignore[attr-defined]
@@ -1117,7 +1132,7 @@ def text_mm(
     x_mm: float,
     y_mm: float,
     s: str,
-    size: float = 7.0,
+    size: float = 7.5,
     weight: str = "normal",
     color: str = "#1F2429",
     ha: str = "left",
@@ -1136,7 +1151,7 @@ def text_mm(
         color=color,
         ha=ha,
         va=va,
-        fontfamily="Nimbus Sans",
+        fontfamily=mpl.rcParams["font.family"],
         **kwargs,
     )
 
@@ -1216,8 +1231,8 @@ def add_slim_colorbar(
     label: str = "",
     ticks: Sequence[float] | None = None,
     orientation: str = "vertical",
-    label_size: float = 6.0,
-    tick_size: float = 5.4,
+    label_size: float = 7.5,
+    tick_size: float = 6.5,
 ) -> mpl.colorbar.Colorbar:
     """Add a compact, low-chrome CNS colorbar at exact millimeter coordinates."""
     cax = ax_mm(fig, left_mm, bottom_mm, width_mm, height_mm, spines=("top", "right", "bottom", "left"))
@@ -1247,7 +1262,7 @@ def draw_workflow_node(
     facecolor: str = "#F5F7FA",
     edgecolor: str = "#303A40",
     textcolor: str = "#1F2429",
-    fontsize: float = 6.0,
+    fontsize: float = 6.5,
     fontweight: str = "bold",
     lw: float = 0.7,
     rounding: float = 0.08,
@@ -1274,7 +1289,7 @@ def draw_workflow_node(
         va="center",
         fontsize=fontsize,
         fontweight=fontweight,
-        fontfamily="Nimbus Sans",
+        fontfamily=mpl.rcParams["font.family"],
         color=textcolor,
         linespacing=1.15,
     )
@@ -1476,7 +1491,7 @@ def add_scale_bar(
     pad_frac: float = 0.06,
     color: str = "#FFFFFF",
     lw: float = 1.8,
-    fontsize: float = 5.8,
+    fontsize: float = 6.5,
     backdrop_alpha: float = 0.35,
 ) -> tuple[Line2D, Text]:
     """Draw a pure-vector physical scale bar and Nimbus Sans vector label inside `ax`."""
@@ -1519,7 +1534,7 @@ def add_scale_bar(
         va=va,
         fontsize=fontsize,
         fontweight="bold",
-        fontfamily="Nimbus Sans",
+        fontfamily=mpl.rcParams["font.family"],
         color=color,
         bbox=bbox_kw,
         zorder=13,
@@ -1536,7 +1551,7 @@ def add_roi_box(
     lw: float = 0.9,
     ls: str = "--",
     label: str | None = None,
-    fontsize: float = 5.6,
+    fontsize: float = 6.5,
 ) -> Rectangle:
     """Draw a vector region-of-interest box and optional top-left Nimbus Sans label."""
     rect = Rectangle(xy, width, height, fill=False, edgecolor=color, linewidth=lw, linestyle=ls, zorder=11)
@@ -1554,7 +1569,7 @@ def add_roi_box(
             va="bottom",
             fontsize=fontsize,
             fontweight="bold",
-            fontfamily="Nimbus Sans",
+            fontfamily=mpl.rcParams["font.family"],
             color=color,
             zorder=12,
         )
@@ -1850,7 +1865,11 @@ def export_and_audit(
     fig.savefig(svg_path, dpi=dpi)
     fig.savefig(png_path, dpi=dpi)
 
-    audit = check_pdf_fonts_and_bounds(pdf_path, max_canvas_chars=max_canvas_chars, strict_overlaps=strict_overlaps)
+    family = getattr(fig, "_cns_font", mpl.rcParams["font.family"][0])
+    allowed = font_postscript_names(family)
+    audit = check_pdf_fonts_and_bounds(pdf_path, font_whitelist=tuple(allowed),
+                                       max_canvas_chars=max_canvas_chars, strict_overlaps=strict_overlaps)
+    audit["font_family"] = family
     w_mm = float(getattr(fig, "_width_mm", fig.get_figwidth() * 25.4))
     h_mm = float(getattr(fig, "_height_mm", fig.get_figheight() * 25.4))
     dead_mm = _measure_outer_dead_margins_mm(png_path, w_mm, h_mm)
