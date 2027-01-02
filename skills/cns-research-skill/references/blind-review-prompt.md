@@ -73,7 +73,9 @@ Read as a ruthless top-conference area chair checking the claim-artifact chain:
    the code implements the stated method, the probes support the claimed mechanism,
    new components and losses have a purpose, and the comparison allows convergence.
 3. Are regressions, negative findings and limits of the evidence stated plainly?
-   Check `L0/L1/L2` evidence tiers for computational experiments.
+   Check `L0/L1/L2` evidence tiers for computational experiments: within each run, keep
+   test out of training and tuning, evaluate fixed candidates on test during development,
+   and report test results for `L2` and papers.
 
 ---
 

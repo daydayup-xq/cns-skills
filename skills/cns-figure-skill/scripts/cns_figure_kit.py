@@ -23,6 +23,7 @@ import random
 import re
 import shutil
 import sys
+import tempfile
 import zipfile
 from collections import deque
 from pathlib import Path
@@ -1443,7 +1444,7 @@ def embed_raster_plate(
     height_mm: float,
     max_dpi: int = 450,
     crop_box: tuple[int, int, int, int] | None = None,
-    aspect: str = "auto",
+    aspect: str = "equal",
 ) -> Any:
     """
     Embed a high-resolution imaging/spatial plate into `ax`, downsampling cleanly via
@@ -1456,7 +1457,7 @@ def embed_raster_plate(
         im = image_or_path.copy()
     else:
         arr = np.asarray(image_or_path)
-        if np.issubdtype(arr.dtype, np.floating):
+        if arr.ndim == 3 and np.issubdtype(arr.dtype, np.floating):
             arr = np.clip(arr * (255.0 if arr.max() <= 1.0 else 1.0), 0, 255).astype(np.uint8)
         im = Image.fromarray(arr)
 
@@ -1468,6 +1469,8 @@ def embed_raster_plate(
     max_h = max(64, int(round((float(height_mm) / 25.4) * max_dpi)))
     if src_w > max_w or src_h > max_h:
         resampling = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
+        if im.mode.startswith("I"):
+            im = im.convert("F")  # Lanczos without truncating high-bit-depth scalar data.
         im.thumbnail((max_w, max_h), resampling)
 
     artist = ax.imshow(
@@ -1583,32 +1586,38 @@ def plotted_data_signature(fig: mpl.figure.Figure) -> str:
     cannot silently mutate plotted data.
     """
     h = hashlib.sha256()
+
+    def add(values: Any) -> None:
+        if values is None:
+            return
+        data = np.ma.asarray(values, dtype=float)
+        h.update(str(data.shape).encode())
+        h.update(np.round(data.filled(0), 8).tobytes())
+        if np.ma.is_masked(data):
+            h.update(np.ma.getmaskarray(data).tobytes())
+
+    def add_path(path: Any) -> None:
+        add(path.vertices)
+        add(path.codes)
+
     for ax_idx, ax in enumerate(fig.axes):
         h.update(f"AX:{ax_idx}".encode())
         for line in ax.lines:
-            if getattr(line, "_cns_generated_marker", False):
-                continue
-            xy = np.asarray(line.get_xydata(), dtype=float)
-            h.update(np.round(xy, 8).tobytes())
+            if not getattr(line, "_cns_generated_marker", False):
+                add(line.get_xydata())
         for col in ax.collections:
-            offsets = col.get_offsets()
-            if offsets is not None and len(offsets) > 0:
-                h.update(np.round(np.asarray(offsets, dtype=float), 8).tobytes())
-            arr = col.get_array()
-            if arr is not None:
-                h.update(np.round(np.asarray(arr, dtype=float), 8).tobytes())
+            add(col.get_offsets())
+            add(col.get_array())
+            if hasattr(col, "get_coordinates"):
+                add(col.get_coordinates())  # Avoid materializing a path per mesh cell.
+            else:
+                for path in col.get_paths():  # Includes LineCollection segments and filled bands.
+                    add_path(path)
         for p in ax.patches:
-            if isinstance(p, FancyBboxPatch) or isinstance(p, FancyArrowPatch):
-                continue
-            try:
-                bb = p.get_extents()
-                h.update(np.round(np.asarray([bb.x0, bb.y0, bb.x1, bb.y1], dtype=float), 5).tobytes())
-            except Exception:
-                pass
+            if not isinstance(p, (FancyBboxPatch, FancyArrowPatch)):
+                add_path(p.get_path().transformed(p.get_patch_transform()))
         for im in ax.images:
-            arr = im.get_array()
-            if arr is not None:
-                h.update(np.round(np.asarray(arr, dtype=float), 8).tobytes())
+            add(im.get_array())
     return h.hexdigest()
 
 
@@ -2272,7 +2281,8 @@ def rebuild_combined_pdfs(
             with fitz.open(str(mp)) as src:
                 main_doc.insert_pdf(src)
     main_path = rdir / main_out
-    if len(main_doc) > 0:
+    has_main = len(main_doc) > 0
+    if has_main:
         main_doc.save(str(main_path))
     main_doc.close()
 
@@ -2285,13 +2295,14 @@ def rebuild_combined_pdfs(
             with fitz.open(str(ep)) as src:
                 ed_doc.insert_pdf(src)
     ed_path = rdir / ed_out
-    if len(ed_doc) > 0:
+    has_ed = len(ed_doc) > 0
+    if has_ed:
         ed_doc.save(str(ed_path))
     ed_doc.close()
 
     return {
-        "main_pdf": str(main_path) if main_path.exists() else None,
-        "extended_data_pdf": str(ed_path) if ed_path.exists() else None,
+        "main_pdf": str(main_path) if has_main else None,
+        "extended_data_pdf": str(ed_path) if has_ed else None,
     }
 
 
@@ -2317,18 +2328,47 @@ def build_ai_handoff_package(
     """
     rdir = Path(release_dir).resolve()
     odir = Path(out_dir).resolve()
-    odir.mkdir(parents=True, exist_ok=True)
+    if Path(out_dir).is_symlink() or odir in (rdir, *rdir.parents, Path.cwd(), *Path.cwd().parents):
+        raise ValueError("Choose a dedicated handoff output directory.")
+    if rdir in odir.parents and re.fullmatch(r"Fig\d+", odir.relative_to(rdir).parts[0]):
+        raise ValueError("Cannot build a handoff inside a source figure.")
+    if odir.exists() and any(odir.iterdir()):
+        guide = odir / "00_START_HERE_AI_GUIDE.md"
+        if guide.is_symlink() or not guide.is_file() or not guide.read_bytes().startswith(b"# Manuscript Writing Handoff Guide"):
+            raise ValueError("Refusing to clear a nonempty directory without a generated handoff guide.")
+    odir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=odir.parent) as tmp:
+        staged = Path(tmp) / "handoff"
+        staged.mkdir()
+        result = _write_ai_handoff(rdir, staged, story_outline_path, data_resources_path, max_source_file_mb)
+        if odir.exists():
+            shutil.rmtree(odir)
+        staged.rename(odir)
 
+    zip_result = None
+    if zip_out is not None:
+        zp = Path(zip_out).resolve()
+        zp.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+            for f in sorted(odir.rglob("*")):
+                if f.is_file() and f != zp:
+                    zf.write(f, arcname=str(Path(odir.name) / f.relative_to(odir)))
+        zip_result = str(zp)
+    return {"handoff_dir": str(odir), "zip_path": zip_result, **result}
+
+
+def _write_ai_handoff(rdir: Path, odir: Path, story_outline_path: str | Path | None,
+                      data_resources_path: str | Path | None, max_source_file_mb: float) -> dict[str, Any]:
     combined = rebuild_combined_pdfs(rdir)
     copied_files: list[str] = []
     skipped_large_source: list[dict[str, Any]] = []
     max_bytes = float(max_source_file_mb) * 1024.0 * 1024.0
 
-    for top_name in ("Main_Figures_All.pdf", "Extended_Data_All.pdf", "palette.json"):
-        src = rdir / top_name
+    pdfs = [Path(combined[key]) for key in ("main_pdf", "extended_data_pdf") if combined.get(key)]
+    for src in [*pdfs, rdir / "palette.json"]:
         if src.is_file():
-            shutil.copy2(src, odir / top_name)
-            copied_files.append(top_name)
+            shutil.copy2(src, odir / src.name)
+            copied_files.append(src.name)
 
     fig_dirs = sorted([d for d in rdir.iterdir() if d.is_dir() and re.match(r"^Fig\d+$", d.name)], key=_fig_sort_key)
     fig_summaries: list[dict[str, str]] = []
@@ -2418,10 +2458,11 @@ def build_ai_handoff_package(
     if has_data_resources:
         guide_lines.append("2. `02_DATA_RESOURCES.md` — Released dataset/atlas specifications & access details.")
         guide_lines.append("3. `Fig*/README.md` & `Fig*/FIGURE_LEGENDS.md` — Verified panel metrics, sample sizes, and claim guardrails.")
-        guide_lines.append("4. `Main_Figures_All.pdf` & `Extended_Data_All.pdf` — Complete compiled vector figures.")
     else:
         guide_lines.append("2. `Fig*/README.md` & `Fig*/FIGURE_LEGENDS.md` — Verified panel metrics, sample sizes, and claim guardrails.")
-        guide_lines.append("3. `Main_Figures_All.pdf` & `Extended_Data_All.pdf` — Complete compiled vector figures.")
+    if pdfs:
+        names = " & ".join(f"`{path.name}`" for path in pdfs)
+        guide_lines.append(f"{4 if has_data_resources else 3}. {names} — Compiled vector figures.")
 
     guide_lines.extend(["", "## Figure Inventory", "", "| Figure | Title | Extended Data PDFs |", "|---|---|---:|"])
     for fs in fig_summaries:
@@ -2441,20 +2482,7 @@ def build_ai_handoff_package(
     (odir / "00_START_HERE_AI_GUIDE.md").write_text("\n".join(guide_lines).rstrip() + "\n", encoding="utf-8")
     copied_files.append("00_START_HERE_AI_GUIDE.md")
 
-    zip_result: str | None = None
-    if zip_out is not None:
-        zp = Path(zip_out).resolve()
-        zp.parent.mkdir(parents=True, exist_ok=True)
-        root_name = odir.name
-        with zipfile.ZipFile(zp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
-            for f in sorted(odir.rglob("*")):
-                if f.is_file():
-                    zf.write(f, arcname=str(Path(root_name) / f.relative_to(odir)))
-        zip_result = str(zp)
-
     return {
-        "handoff_dir": str(odir),
-        "zip_path": zip_result,
         "combined_pdfs": combined,
         "figure_count": len(fig_summaries),
         "copied_count": len(copied_files),

@@ -14,7 +14,7 @@ Tag every recorded run (`--tier`) by the strength of evidence it provides, match
 | **`L1`** | Standard Pilot | Clean single-run / representative benchmark run plus key diagnostic probes | Credible comparison against baseline, promotion candidate, cross-trajectory evolution input |
 | **`L2`** | Confirmation & Attribution | Full target benchmarks, multi-metric breakdown (exposing any regressions), ablations, and multi-seed checks where variance matters | Champion certification and publication-grade figure handoff |
 
-Verify core premises at L0/L1 before spending full-scale multi-seed L2 compute. Never reject an idea on an under-converged proxy. Allow the scale and training horizon needed for its predicted signal to emerge.
+Verify core premises at L0/L1 before spending full-scale multi-seed L2 compute. Never reject an idea on an under-converged proxy. Allow the scale and training horizon needed for its predicted signal to emerge. Within each run, fit on train and select checkpoints or tune on validation; keep test out of training and tuning, evaluate fixed candidates on test during development, and report test results for L2 and papers.
 
 Choose the smallest test that preserves the mechanism. A frozen representation can screen a readout cheaply, but a training objective may also change that representation. Before recommending a training change, train the candidate and the simplest matched baseline end to end on a representative model in the intended regime. Report disagreements with proxies. Hold the evaluation population, initialization policy and budget fixed where possible. State which settings remain untested.
 

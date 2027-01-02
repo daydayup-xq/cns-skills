@@ -41,7 +41,7 @@ A lean, domain-agnostic workflow for co-authoring publication-grade manuscripts.
    ```bash
    python3 <skill_dir>/scripts/manuscript_hygiene.py --scan-handoff <project_or_handoff_dir> --json
    ```
-   Read any discovered `00_START_HERE_AI_GUIDE.md`, `01_OVERALL_STORY_AND_PLAN.md` (`STORY_OUTLINE.md`), `02_DATA_RESOURCES.md` (`DATA_RESOURCES.md`), and `Fig*/README.md` + `FIGURE_LEGENDS.md` to pre-populate exact headline numbers, sample sizes (`n`), Extended Data maps, resource descriptions, and Claim-Boundary Guardrails.
+   Read any discovered `00_START_HERE_AI_GUIDE.md`, `01_OVERALL_STORY_AND_PLAN.md` (`STORY_OUTLINE.md`), `02_DATA_RESOURCES.md` (`DATA_RESOURCES.md`), and `Fig*/README.md` + `FIGURE_LEGENDS.md` to pre-populate exact headline numbers, sample sizes (`n`), Extended Data maps, resource descriptions, and Claim-Boundary Guardrails. For benchmarks with a test split, confirm headline results use test rather than validation.
 2. If the user provides rich figures/READMEs without a tight narrative arc, synthesize 1–2 concise CNS narrative framing candidates upfront so the user only picks or tweaks rather than writing an outline from blank paper.
 3. Ask concisely **only** for genuinely missing decisions not already answered on disk or in chat: target journal, paper type/pillars, format (`LaTeX` vs `Markdown`/`Word`), spelling variant (`UK Oxford -ize` vs `US`), read-only baselines, and Rebuttal Reserve items.
 

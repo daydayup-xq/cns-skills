@@ -360,6 +360,80 @@ class TestCnsLab(unittest.TestCase):
         self.assertRegex(ideation, r"80[–-]100%")
         self.assertRegex(ideation, r"2 consecutive [^\n]*diagnostic signal")
 
+    def test_split_discipline_reaches_the_agent_and_reviewer(self) -> None:
+        skills_root = SCRIPT_DIR.parents[1]
+        research = skills_root / "cns-research-skill"
+        writing = skills_root / "cns-writing-skill"
+        for text in (
+            (research / "SKILL.md").read_text(encoding="utf-8"),
+            (research / "references/mechanism-and-ablation.md").read_text(encoding="utf-8"),
+            (research / "references/blind-review-prompt.md").read_text(encoding="utf-8"),
+            cns_lab._agents_anchor_body(),
+        ):
+            with self.subTest(source=text[:60]):
+                lowered = text.lower()
+                self.assertIn("training and tuning", lowered)
+                self.assertIn("fixed candidates on test", lowered)
+        for text in (
+            (writing / "SKILL.md").read_text(encoding="utf-8"),
+        ):
+            with self.subTest(source=text[:60]):
+                lowered = text.lower()
+                self.assertIn("test", lowered)
+                self.assertIn("validation", lowered)
+
+    def test_phase_change_reminds_only_for_implicit_exclusions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            _run_cli(ws, "init", "--phase", "Pilot", "--non-goal", "Speed")
+            rc, _, err = _run_cli(ws, "phase", "--phase", "Full")
+            self.assertEqual(rc, 0)
+            self.assertIn("--non-goal", err)
+            self.assertNotIn("--non-goal", _run_cli(ws, "phase", "--phase", "Final", "--non-goal", "")[2])
+
+    def test_metrics_json_over_log_and_stale_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            _run_cli(ws, "init")
+            (ws / "job.log").write_text("CNS_METRIC: score=1 n=4\n")
+            emit = """print("CNS_METRIC: score=1 n=4"); open("out.json", "w").write('{"score":2}')"""
+            rid = json.loads(_run_cli(ws, "start", "--log", "job.log", "--json")[1])["run_id"]
+            for command in [
+                ("run", "--metrics-out", "out.json", "--json", "--", sys.executable, "-c", emit),
+                ("record", "--metrics-json", "out.json", "--log", "job.log", "--json"),
+                ("verdict", rid, "--verdict", "good", "--metrics-json", "out.json", "--json"),
+            ]:
+                rc, out, err = _run_cli(ws, *command)
+                self.assertEqual(rc, 0, err)
+                self.assertIn("conflicting metric 'score'", err)
+                self.assertEqual(json.loads(out)["metrics"], {"score": 2, "n": 4})
+            rc, out, err = _run_cli(ws, "run", "--metrics-json", "out.json", "--json", "--",
+                                    sys.executable, "-c", "print('CNS_METRIC: n=3')")
+            self.assertEqual(rc, 0, err)
+            self.assertIn("stale", err)
+            self.assertEqual(json.loads(out)["metrics"], {"n": 3})
+
+    def test_repeats_and_unsuccessful_executions_are_not_distinct_attempts(self):
+        truth = {"project": {"primary_metric": "err:lower"}}
+        runs = [dict(run_id=str(i), hyp_id="H01", method_id="m", status="active", verdict="good",
+                     metrics={"err": i}) for i in range(5)]
+        runs += [dict(runs[0], run_id="crash", exit_code=1, metrics={"err": -1})]
+        self.assertFalse(cns_lab._detect_plateau(truth, runs)[0])
+        self.assertEqual(cns_lab._compute_key_frontier(truth, runs)[0]["run_id"], "0")
+        for i in range(3):
+            runs.append(dict(runs[1], method_id=f"m{i}", run_id=f"try{i}"))
+        self.assertTrue(cns_lab._detect_plateau(truth, runs)[0])
+
+    def test_only_completed_bad_steps_trigger_consecutive_failures(self):
+        hyps = [dict(id="a", kind="stepwise"), dict(id="b", parent="a", kind="stepwise")]
+        bad = dict(status="active", verdict="bad", exit_code=0)
+        for step in [bad, dict(bad, exit_code=2), dict(bad, verdict="pending"),
+                     dict(bad, status="running"), dict(bad, verdict="engineer")]:
+            flagged, _, _ = cns_lab._compute_over_patched_for_node(
+                hyps, {"a": [bad], "b": [step]}, parent_id="b", kind="stepwise",
+                delta_modules=0, delta_losses=0, total_losses=1, max_losses=3)
+            self.assertEqual(flagged, step == bad)
+
     def test_scientific_warnings_belong_to_the_affected_track(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ws = Path(tmp)
@@ -373,8 +447,10 @@ class TestCnsLab(unittest.TestCase):
             call("hyp", "add", "--track", "alpha", "--title", "add_gate", "--total-losses", "4",
                  "--limitation", "l", "--plain", "a", "--prediction", "p", "--falsify", "f")
             call("track", "zeta", "--note", "An independent question")
-            for score in ("0.8", "0.7", "0.6", "0.5"):
-                call("record", "--hyp", "H01", "--tier", "L1", "--verdict", "good", "--metric", f"acc={score}")
+            for method, score in enumerate(("0.8", "0.7", "0.6", "0.5")):
+                call("register", "method", "--id", f"m{method}")
+                call("record", "--hyp", "H01", "--method", f"m{method}", "--tier", "L1",
+                     "--verdict", "good", "--metric", f"acc={score}")
             page = (ws / ".cns/NOW.md").read_text(encoding="utf-8")
             affected, other = page.split("### alpha")[1].split("### zeta")
             for warning in ("OVER-PATCHED", "PLATEAU DETECTED"):

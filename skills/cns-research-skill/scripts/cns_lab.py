@@ -227,13 +227,15 @@ def _resolve_workspace(explicit: str | None, *, walk_up: bool = True) -> tuple[P
     if (start_dir / CNS_DIRNAME / TRUTH_MAP_FILE).is_file():
         return start_dir, start_dir
     if walk_up:
+        # A linked worktree can itself live under the main checkout's ledger.
+        main_root, wt_root = _git_common_main_root(start_dir)
+        if wt_root and main_root and wt_root != main_root:
+            for candidate in (wt_root, main_root, *wt_root.parents):
+                if (candidate / CNS_DIRNAME / TRUTH_MAP_FILE).is_file():
+                    return candidate, wt_root
         for candidate in start_dir.parents:
             if (candidate / CNS_DIRNAME / TRUTH_MAP_FILE).is_file():
                 return candidate, candidate
-        # Linked git worktree fallback: share main repo's .cns/ while executing/snapshotting in this worktree
-        main_root, wt_root = _git_common_main_root(start_dir)
-        if main_root and wt_root and (main_root / CNS_DIRNAME / TRUTH_MAP_FILE).is_file():
-            return main_root, wt_root
     return start_dir, start_dir
 
 
@@ -419,10 +421,10 @@ def _remove_managed_block(path: Path, start_marker: str, end_marker: str) -> str
 def _agents_anchor_body() -> str:
     return """## CNS Research Ground-Truth Protocol
 - Use the pinned `cns-research-skill` and its `scripts/cns_lab.py`. Resume with `status --brief --track NAME` or `.cns/NOW.md` without reinitializing. Read only as far as the decision requires. Links are lookups.
-- Keep the North Star Thesis, approved phase, exit test and environment. Reuse the study. For an independent question ask once about a separate track and honor prior decisions.
+- Keep the North Star Thesis, approved phase, exit test and environment; record only user-stated non-goals (never project-wide test bans) and update phase, exit test and non-goals when user direction advances to full benchmarks, figures or papers. Reuse the study. For an independent question ask once about a separate track and honor prior decisions.
 - Preserve existing paths. New work uses `src/` for code, `src/data/` for preparation, `base_src/` for upstream baselines, `eval/` for scoring, `configs/` for variants, `data/` or shared storage for inputs and `outputs/` per run.
 - Use `scratch/` for probes, `--attach` for reviewed scripts and non-sensitive configs and `gc --dry-run` before moving unused files to `_archive/`.
-- Check `where datasets` and shared caches before fetching or preparing data. Reuse matching versions. Use `register dataset` for new entries in `.cns/TRUTH_MAP.json`. Freeze evaluation code and splits. Bind `--data ID --eval ID` for comparisons.
+- Check `where datasets` and shared caches before fetching or preparing data. Reuse matching versions. Use `register dataset` for new entries in `.cns/TRUTH_MAP.json`. Freeze evaluation code and splits. Bind `--data ID --eval ID` for comparisons. Within each run, fit on train and select checkpoints or tune on validation; keep test out of training and tuning, evaluate fixed candidates on test during development, and report test results for L2 and papers.
 - Before relying on assets or results, consult `status --track NAME` or `where TEXT`. Respect ownership, pauses, the TRUTH_MAP allowlist and verified runs. Check jobs and evidence. Use `run` or `start` at launch, `compare` before grading good, then `verdict`.
 - At exploration or pivot, compare 3–5 candidates pairwise, including 1–2 wildcards. Trace relevant lineage and failures, predict mechanisms and falsifiers. Never narrow the question to local data or reject a mechanism on an under-converged proxy. Follow the skill's subtraction and pivot rules on affected branches.
 - After each batch use `lesson`. Revise a finding via `knowledge` only when its answer, scope, key evidence or strongest exception changes. Write in the user's language and script unless asked otherwise. Preserve quotes, identifiers and raw evidence. Keep details in the study. Use `track NAME --expect REV` for choices and next steps. Use `lesson --kind harness` for recurring traps in HARNESS_NOTES.md."""
@@ -685,11 +687,29 @@ def _eval_protocol_hash(truth: dict[str, Any], eval_id: str) -> str:
     if not eval_id or not files or not files.issubset(frozen):
         return ""
     inputs = {path: frozen[path] for path in files}
-    payload = json.dumps([entry.get("cmd", ""), inputs], sort_keys=True)
+    protocol = [entry.get("cmd", ""), inputs]
+    if entry.get("split"):  # Retain existing digests for untagged protocols.
+        protocol.append(entry["split"])
+    payload = json.dumps(protocol, sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
 
-def _eval_binding(truth: dict[str, Any], requested: str | None) -> dict[str, str]:
+def _different_splits(a: str, b: str) -> bool:
+    return bool(a and b and a != b and {a, b} != {"val", "validation"})
+
+
+def _validation_only(truth: dict[str, Any], split: str) -> bool:
+    return split in {"val", "validation"} and any(
+        item.get("split") == "test" for key in ("datasets", "evals") for item in truth.get(key, {}).values()
+    )
+
+
+def _check_tier(truth: dict[str, Any], tier: str, split: str) -> None:
+    if tier == "L2" and _validation_only(truth, split):
+        raise ValueError("L2 benchmark requires registered test scores. Label validation diagnostics L0/L1.")
+
+
+def _eval_binding(truth: dict[str, Any], requested: str | None, data_id: str = "", tier: str = "") -> dict[str, str]:
     evals = truth.get("evals", {})
     eval_id, source = "", "unknown"
     if requested is not None:
@@ -701,7 +721,13 @@ def _eval_binding(truth: dict[str, Any], requested: str | None) -> dict[str, str
     digest = _eval_protocol_hash(truth, eval_id)
     if eval_id and not digest:
         raise ValueError(f"Cannot bind --eval {eval_id}. Register and freeze all evaluation files and splits first.")
-    return dict(eval_id=eval_id, eval_source=source, eval_protocol_hash=digest)
+    data_split = truth.get("datasets", {}).get(data_id, {}).get("split", "")
+    eval_split = evals.get(eval_id, {}).get("split", "")
+    if data_split != "train" and _different_splits(data_split, eval_split):
+        raise ValueError(f"Conflicting dataset and evaluation splits: {data_split} vs {eval_split}.")
+    split = eval_split or data_split
+    _check_tier(truth, tier, split)
+    return dict(eval_id=eval_id, eval_source=source, eval_protocol_hash=digest, split=split)
 
 
 def _parse_metric_spec(spec: str) -> tuple[str, str]:
@@ -859,6 +885,21 @@ def _default_now_manual_section(root: Path) -> str:
     return f"## {t['handoff']}\n{t['manual']}\n\n"
 
 
+def _local_pid_running(run: dict[str, Any]) -> bool:
+    pid = run.get("pid")
+    if not isinstance(pid, int) or pid <= 0 or run.get("host") not in (None, "", socket.gethostname()):
+        return False
+    stamp = _process_start(pid)
+    reused = stamp and run.get("process_start") and stamp != run["process_start"]
+    return stamp != "zombie" and not reused and _pid_alive(pid)
+
+
+def _completed(run: dict[str, Any]) -> bool:
+    return run.get("status") == "active" and (
+        run.get("exit_code") == 0 or (run.get("exit_code") is None and not _local_pid_running(run))
+    )
+
+
 def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     local_host = socket.gethostname()
     jobs: list[dict[str, Any]] = []
@@ -869,9 +910,7 @@ def _running_jobs_status(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         host = r.get("host") or ""
         state = "UNKNOWN (no pid)"
         if isinstance(pid, int) and pid > 0 and (not host or host == local_host):
-            stamp = _process_start(pid)
-            reused = stamp and r.get("process_start") and stamp != r["process_start"]
-            state = "RUNNING" if _pid_alive(pid) and stamp != "zombie" and not reused else "EXITED (needs verdict & metrics)"
+            state = "RUNNING" if _local_pid_running(r) else "EXITED (needs verdict & metrics)"
         elif host and host != local_host:
             state = f"REMOTE({host})"
         jobs.append(
@@ -998,9 +1037,18 @@ def _current_eval_runs(truth: dict[str, Any], runs: list[dict[str, Any]]) -> Ite
                 protocols[eid] = _eval_protocol_hash(truth, eid)
             if run["eval_protocol_hash"] != protocols[eid]:
                 continue
-        elif truth.get("frozen_hashes") and run.get("eval_hash") != project_hash:
+        elif "frozen_hashes" in truth and (run.get("eval_hash") or "unfrozen") != project_hash:
             continue
         yield run
+
+
+def _check_champion(truth: dict[str, Any], runs: list[dict[str, Any]]) -> None:
+    good = [r for r in _current_eval_runs(truth, runs)
+            if _completed(r) and r.get("verdict") == "good" and not r.get("dirty_eval_override")]
+    if not good:
+        raise ValueError("Champion requires a completed good run under the current evaluation.")
+    if all(_validation_only(truth, r.get("split", "")) for r in good):
+        raise ValueError("Champion needs registered test scores. Validation runs are diagnostic only.")
 
 
 def _compute_key_frontier(truth: dict[str, Any], runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1024,7 +1072,7 @@ def _compute_key_frontier(truth: dict[str, Any], runs: list[dict[str, Any]]) -> 
     eligible = [
         r
         for r in _current_eval_runs(truth, runs)
-        if r.get("status") == "active"
+        if _completed(r)
         and r.get("verdict") in {"good", "engineer"}
         and not r.get("dirty_eval_override")
     ]
@@ -1080,7 +1128,7 @@ def _compute_key_frontier(truth: dict[str, Any], runs: list[dict[str, Any]]) -> 
 
 
 def _detect_plateau(truth: dict[str, Any], runs: list[dict[str, Any]], window: int = 3) -> tuple[bool, str]:
-    """Detect stall when >= `window` consecutive finalized runs fail to beat verified best S* (bad/dirty runs cannot raise S*)."""
+    """Count distinct unsuccessful candidates since the last verified improvement."""
     pm = str(truth.get("project", {}).get("primary_metric") or "").strip()
     if not pm:
         return False, ""
@@ -1092,7 +1140,7 @@ def _detect_plateau(truth: dict[str, Any], runs: list[dict[str, Any]], window: i
     evaluated = [
         r
         for r in _current_eval_runs(truth, runs)
-        if r.get("status") == "active"
+        if _completed(r)
         and r.get("verdict") in {"good", "engineer", "bad"}
         and not r.get("dirty_eval_override")
         and _metric_numeric((r.get("metrics") or {}).get(m_name)) is not None
@@ -1101,23 +1149,28 @@ def _detect_plateau(truth: dict[str, Any], runs: list[dict[str, Any]], window: i
         return False, ""
 
     best_so_far = -math.inf
-    stale_streak = 0
     best_rid = ""
+    attempted = set()
+    stale = []
     for r in evaluated:
         val = float((r.get("metrics") or {})[m_name])
         score = val if direction == "higher" else -val
-        # Only non-bad runs may establish or raise historical best S*; bad runs (e.g. leakage) count as non-improving
+        # Anonymous legacy runs have no shared candidate identity.
+        candidate = (r.get("hyp_id") or "", r.get("method_id") or "")
+        key = candidate if any(candidate) else r["run_id"]
         if r.get("verdict") != "bad" and score > best_so_far + 1e-12:
             best_so_far = score
             best_rid = r["run_id"]
-            stale_streak = 0
-        elif best_rid:
-            stale_streak += 1
+            attempted = {key}
+            stale.clear()
+        elif best_rid and key not in attempted:
+            attempted.add(key)
+            stale.append(r["run_id"])
 
-    if best_rid and stale_streak >= window:
-        recent = ", ".join(str(r["run_id"]) for r in evaluated[-window:])
+    if best_rid and len(stale) >= window:
+        recent = ", ".join(stale[-window:])
         return True, (
-            f"Last {stale_streak} evaluated runs have not beaten verified best `{m_name}` ({best_rid}). "
+            f"{len(stale)} distinct candidates have not beaten verified best `{m_name}` ({best_rid}). "
             f"Recent runs [{recent}]. {RECORD_LABELS['pivot']}"
         )
     return False, ""
@@ -1291,7 +1344,7 @@ def _progress_lines(progress: dict[str, Any]) -> Iterator[str]:
 
 
 def _pick_latest_verified_run_id(runs: list[dict[str, Any]], predicate: Any) -> str | None:
-    matching = [r for r in runs if r.get("status") == "active" and not r.get("snapshot_evicted") and predicate(r)]
+    matching = [r for r in runs if _completed(r) and not r.get("snapshot_evicted") and predicate(r)]
     good_matches = [r for r in matching if r.get("verdict") == "good"]
     if good_matches:
         return good_matches[-1]["run_id"]
@@ -2136,7 +2189,7 @@ def _compute_over_patched_for_node(
     if delta_modules >= 3 or (delta_modules > 0 and cum_modules >= 4):
         reasons.append(f"net added modules ({cum_modules}) signals patch stacking")
 
-    # Consecutive EXECUTED non-good stepwise chain (allows pre-planning A->B->C without false alarms)
+    # A failed execution or a pending plan says nothing about scientific progress.
     if kind == "stepwise" and parent_id and parent_id != "baseline":
         chain_depth = 0
         cur = parent_id
@@ -2144,16 +2197,15 @@ def _compute_over_patched_for_node(
         while cur in by_id and cur not in visited:
             visited.add(cur)
             node = by_id[cur]
-            has_runs = bool(runs_by_hyp.get(cur))
-            verdict = node.get("verdict")
-            if node.get("kind") == "stepwise" and (verdict in {"engineer", "bad"} or (verdict in {None, "pending"} and has_runs)):
+            graded = {r.get("verdict") for r in runs_by_hyp.get(cur, []) if _completed(r) and r.get("verdict") not in UNGRADED}
+            if node.get("kind") == "stepwise" and node.get("verdict") not in {"engineer", "good"} and graded == {"bad"}:
                 chain_depth += 1
                 cur = str(node.get("parent", ""))
             else:
                 break
         if chain_depth >= 2:
             reasons.append(
-                f"2+ consecutive executed incremental steps along '{parent_id}' without a clean 'good' win"
+                f"2+ consecutive incremental steps along '{parent_id}' with only completed bad runs"
             )
     return bool(reasons), reasons, inferred_total
 
@@ -2361,6 +2413,8 @@ def cmd_phase(args: argparse.Namespace) -> int:
         if changed:
             if proj.get("current_phase") != before.get("current_phase") and args.phase_exit is None and before.get("phase_exit"):
                 print("Warning: phase changed with the previous exit criterion retained. Review it or set --phase-exit.", file=sys.stderr)
+            if proj.get("current_phase") != before.get("current_phase") and args.non_goal is None and before.get("non_goals"):
+                print("Warning: phase changed with previous non-goals retained. Review them or set --non-goal.", file=sys.stderr)
             proj.setdefault("phase_history", []).append(
                 {
                     "at": _utc_now(),
@@ -2534,11 +2588,12 @@ def cmd_register(args: argparse.Namespace) -> int:
             old = existing.get(ds_id, {})
             src_clean = old.get("source", "") if args.source is None else args.source.strip()
             prep = old.get("prep_script", "") if args.prep_script is None else _norm_project_ref(code_root, args.prep_script)
-            identity = {"path": norm_path, "source": src_clean, "prep_script": prep}
+            split = old.get("split", "") if args.split is None else args.split.strip().lower()
+            identity = {"path": norm_path, "source": src_clean, "prep_script": prep, "split": split}
             changed = any(old.get(k, "") != v for k, v in identity.items())
             if old and changed:
                 if not args.overwrite or any(r.get("data_id") == ds_id for r in _read_jsonl(_ledger_path(root, RUNS_LEDGER))):
-                    raise ValueError(f"Dataset '{ds_id}' has a different path, source or preparation. Use a new ID. "
+                    raise ValueError(f"Dataset '{ds_id}' has a different path, source, preparation or split. Use a new ID. "
                                      "--overwrite can change these fields only before the first run.")
             elif old and not args.overwrite:
                 print(f"ALREADY REGISTERED dataset '{ds_id}' -> {norm_path} (use --overwrite to update notes).")
@@ -2546,6 +2601,8 @@ def cmd_register(args: argparse.Namespace) -> int:
             resolved_new = _resolve_project_path(root, norm_path)
             for other_id, info in existing.items():
                 if other_id == ds_id or args.overwrite:
+                    continue
+                if _different_splits(split, info.get("split", "")):
                     continue
                 if info.get("path") and _resolve_project_path(root, info["path"]) == resolved_new:
                     print(
@@ -2572,6 +2629,9 @@ def cmd_register(args: argparse.Namespace) -> int:
             m_id = args.id.strip()
             existing_m = dict(truth["methods"].get(m_id, {}))
             if args.status == "champion":
+                evidence = [r for r in _read_jsonl(_ledger_path(root, RUNS_LEDGER)) if r.get("method_id") == m_id]
+                if evidence:  # Methods can also be registered before the first run.
+                    _check_champion(truth, evidence)
                 for other_id, other in truth["methods"].items():
                     if other_id != m_id and other.get("status") == "champion":
                         other["status"] = "superseded"
@@ -2600,6 +2660,7 @@ def cmd_register(args: argparse.Namespace) -> int:
                 "id": e_id,
                 "cmd": args.cmd if args.cmd else existing_e.get("cmd", ""),
                 "files": merged_files,
+                "split": existing_e.get("split", "") if args.split is None else args.split.strip().lower(),
                 "notes": args.notes if args.notes else existing_e.get("notes", ""),
                 "updated_at": _utc_now(),
             }
@@ -3097,6 +3158,7 @@ def cmd_hyp(args: argparse.Namespace) -> int:
                 return 1
             if args.status:
                 if args.status == "champion":
+                    _check_champion(truth, runs_by_hyp.get(args.id, []))
                     for other in hyps:
                         if other.get("id") != args.id and other.get("status") == "champion":
                             other["status"] = "superseded"
@@ -3272,7 +3334,7 @@ def cmd_start(args: argparse.Namespace) -> int:
             for e in guard_errors:
                 print(f"BLOCKED: {e}", file=sys.stderr)
             return 1
-        eval_binding = _eval_binding(truth, args.eval)
+        eval_binding = _eval_binding(truth, args.eval, args.data, args.tier)
         launch_git = _git_info(code_root)
         run_id, run_dir = _allocate_run_id_and_dir(cns_root)
         attached = _attach_files_to_run(cns_root, run_dir, attach_list, source_root=code_root)
@@ -3310,6 +3372,24 @@ def cmd_start(args: argparse.Namespace) -> int:
             f"code snapshot locked. Finalize later via 'cns_lab.py verdict {manifest['run_id']} --verdict ... --metric ...'."
         )
     return 0
+
+
+def _merge_metrics(logged: dict[str, Any], file_metrics: dict[str, Any], explicit: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(logged)
+    for source, values in (("metrics JSON", file_metrics), ("--metric", explicit)):
+        for key, value in values.items():
+            if key in merged and merged[key] != value:
+                print(f"Warning: conflicting metric {key!r}. Using {source} value {value!r} over {merged[key]!r}.", file=sys.stderr)
+            merged[key] = value
+    return merged
+
+
+def _metrics_stamp(path: Path) -> tuple[int, int, int] | None:
+    try:
+        st = path.stat()
+        return st.st_ino, st.st_size, st.st_mtime_ns
+    except FileNotFoundError:
+        return None
 
 
 def _load_metrics_json_file(root: Path, raw_path: str) -> dict[str, Any]:
@@ -3379,6 +3459,7 @@ def _finish_wrapped(root: Path, code_root: Path, run_id: str, metrics: dict[str,
 
 def cmd_run(args: argparse.Namespace) -> int:
     cns_root, code_root = _resolve_workspace(args.root)
+    explicit = _parse_kv_metrics(args.metric)
     raw_cmd = list(args.cmd)
     if raw_cmd and raw_cmd[0] == "--":
         raw_cmd = raw_cmd[1:]
@@ -3408,7 +3489,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             for e in guard_errors:
                 print(f"BLOCKED: {e}", file=sys.stderr)
             return 1
-        eval_binding = _eval_binding(truth, args.eval)
+        eval_binding = _eval_binding(truth, args.eval, args.data, args.tier)
         launch_git = _git_info(code_root)
         run_id, run_dir = _allocate_run_id_and_dir(cns_root)
         attached = _attach_files_to_run(cns_root, run_dir, attach_list, source_root=code_root)
@@ -3453,6 +3534,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     with log_path.open("w", encoding="utf-8", errors="replace", buffering=1, newline="\n") as log_fh:
         try:
+            mp = _resolve_project_path(code_root, args.metrics_json) if args.metrics_json else None
+            before = _metrics_stamp(mp) if mp else None
             proc = subprocess.Popen(cmd_parts, **popen_kw)
         except OSError as exc:
             log_fh.write(f"[CNS_LAB] Launch failed: {exc}\n")
@@ -3512,22 +3595,21 @@ def cmd_run(args: argparse.Namespace) -> int:
             log_fh.write(f"\n[CNS_LAB] Run terminated after timeout ({args.timeout}s).\n")
     elapsed = time.monotonic() - start
 
-    metrics: dict[str, Any] = {}
+    file_metrics = {}
     missing_metrics_warn = ""
-    if args.metrics_json:
-        mp = _resolve_project_path(code_root, args.metrics_json)
-        if mp.is_file():
-            try:
-                metrics.update(_load_metrics_json_file(code_root, args.metrics_json))
-            except (ValueError, json.JSONDecodeError) as exc:
-                missing_metrics_warn = f"[WARN: invalid --metrics-json: {exc}]"
-                print(missing_metrics_warn, file=sys.stderr)
-        elif returncode == 0 and not interrupted and not timed_out:
-            missing_metrics_warn = f"[WARN: missing --metrics-json '{args.metrics_json}']"
-            print(f"{missing_metrics_warn} Run still preserved in ledger; backfill via 'cns_lab.py verdict'.", file=sys.stderr)
-    metrics.update(extracted_metrics)
-    if args.metric:
-        metrics.update(_parse_kv_metrics(args.metric))
+    if mp:
+        try:
+            if before is not None and before == _metrics_stamp(mp):
+                missing_metrics_warn = f"[WARN: ignored stale metrics file '{args.metrics_json}' unchanged since launch]"
+            elif mp.is_file():
+                file_metrics = _load_metrics_json_file(code_root, args.metrics_json)
+            elif returncode == 0 and not interrupted and not timed_out:
+                missing_metrics_warn = f"[WARN: missing --metrics-json '{args.metrics_json}']"
+        except (ValueError, OSError) as exc:
+            missing_metrics_warn = f"[WARN: invalid --metrics-json: {exc}]"
+        if missing_metrics_warn:
+            print(f"{missing_metrics_warn} Backfill via 'cns_lab.py verdict'.", file=sys.stderr)
+    metrics = _merge_metrics(extracted_metrics, file_metrics, explicit)
 
     # An execution failure does not settle the hypothesis, even if a verdict was requested.
     verdict = "pending" if returncode != 0 or interrupted or timed_out else args.verdict
@@ -3561,23 +3643,23 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_record(args: argparse.Namespace) -> int:
+    if args.verdict == "good" and args.exit_code not in (None, 0):
+        raise ValueError("Cannot record a failed execution as good.")
     cns_root, code_root = _resolve_workspace(args.root)
     attach_list = list(args.attach or [])
     _validate_attach_paths(code_root, attach_list)
     cmd_tokens = shlex.split(args.cmd) if args.cmd else None
-    metrics: dict[str, Any] = {}
-    if args.metrics_json:
-        metrics.update(_load_metrics_json_file(code_root, args.metrics_json))
+    logged = {}
+    file_metrics = _load_metrics_json_file(code_root, args.metrics_json) if args.metrics_json else {}
     log_rel = ""
     if args.log:
         lp = _resolve_project_path(code_root, args.log)
         if not lp.is_file():
             print(f"ERROR: --log file not found: {args.log}", file=sys.stderr)
             return 1
-        metrics.update(_extract_metrics_from_log(lp.read_text(encoding="utf-8", errors="replace")))
+        logged = _extract_metrics_from_log(lp.read_text(encoding="utf-8", errors="replace"))
         log_rel = _rel_or_abs(lp, cns_root)
-    if args.metric:
-        metrics.update(_parse_kv_metrics(args.metric))
+    metrics = _merge_metrics(logged, file_metrics, _parse_kv_metrics(args.metric))
 
     with _workspace_lock(cns_root):
         truth = _load_truth(cns_root)
@@ -3596,7 +3678,7 @@ def cmd_record(args: argparse.Namespace) -> int:
             for e in guard_errors:
                 print(f"BLOCKED: {e}", file=sys.stderr)
             return 1
-        eval_binding = _eval_binding(truth, args.eval)
+        eval_binding = _eval_binding(truth, args.eval, args.data, args.tier)
         launch_git = _git_info(code_root)
         run_id, run_dir = _allocate_run_id_and_dir(cns_root)
         attached = _attach_files_to_run(cns_root, run_dir, attach_list, source_root=code_root)
@@ -3647,9 +3729,9 @@ def cmd_verdict(args: argparse.Namespace) -> int:
         print("ERROR: Provide a run_id (positional or --run-id).", file=sys.stderr)
         return 1
 
-    new_metrics: dict[str, Any] = {}
-    if args.metrics_json:
-        new_metrics.update(_load_metrics_json_file(code_root, args.metrics_json))
+    file_metrics = _load_metrics_json_file(code_root, args.metrics_json) if args.metrics_json else {}
+    explicit = _parse_kv_metrics(args.metric)
+    importing = bool(file_metrics or explicit)
     log_rel = None
     if args.log:
         lp_log = _resolve_project_path(code_root, args.log)
@@ -3657,8 +3739,6 @@ def cmd_verdict(args: argparse.Namespace) -> int:
             print(f"ERROR: --log file not found: {args.log}", file=sys.stderr)
             return 1
         log_rel = _rel_or_abs(lp_log, cns_root)
-    if args.metric:
-        new_metrics.update(_parse_kv_metrics(args.metric))
 
     with _workspace_lock(cns_root):
         truth = _load_truth(cns_root)
@@ -3678,16 +3758,22 @@ def cmd_verdict(args: argparse.Namespace) -> int:
         finalizing = was_running and args.status != "running" and (
             args.status is not None or args.verdict is not None or args.exit_code is not None
         )
-        if was_running and (finalizing or new_metrics) and _running_jobs_status([target])[0]["state"] == "RUNNING":
+        if args.tier:
+            _check_tier(truth, args.tier, target.get("split", ""))
+        if was_running and (finalizing or importing) and _local_pid_running(target):
             raise ValueError(f"{run_id} is still running locally. Check its exit before finalizing or importing metrics.")
-        if was_running and new_metrics and not finalizing:
+        if (args.verdict or target.get("verdict")) == "good":
+            if (target.get("exit_code") not in (None, 0) or args.exit_code not in (None, 0)
+                    or args.status == "running" or (target.get("exit_code") is None and _local_pid_running(target))):
+                raise ValueError("Cannot grade a failed or still-running execution good.")
+        if was_running and importing and not finalizing:
             raise ValueError("To import final metrics, include --exit-code, --verdict or a terminal --status.")
+        logged = {}
         if (finalizing or not was_running) and (args.log or (was_running and target.get("log_path"))):
             cand_lp = lp_log if args.log else _resolve_project_path(cns_root, target["log_path"])
             if cand_lp.is_file():
-                parsed_from_rec = _extract_metrics_from_log(cand_lp.read_text(encoding="utf-8", errors="replace"))
-                for k, v in parsed_from_rec.items():
-                    new_metrics.setdefault(k, v)
+                logged = _extract_metrics_from_log(cand_lp.read_text(encoding="utf-8", errors="replace"))
+        new_metrics = _merge_metrics(logged, file_metrics, explicit)
 
         if new_metrics:
             existing_metrics = target.get("metrics") or {}
@@ -3769,12 +3855,11 @@ def cmd_verdict(args: argparse.Namespace) -> int:
 
         hp = _ledger_path(cns_root, HYPOTHESES_LEDGER)
         hyps = _read_jsonl(hp)
+        _enforce_snapshot_pool_cap(cns_root, code_root, truth, hyps, runs)
+        _write_jsonl(lp, runs)
         if target.get("hyp_id") and hyps:
             _refresh_all_over_patched(cns_root, truth, hyps)
             _write_jsonl(hp, hyps)
-
-        _enforce_snapshot_pool_cap(cns_root, code_root, truth, hyps, runs)
-        _write_jsonl(lp, runs)
         _sync_now_md(cns_root, truth)
 
     if args.json:
@@ -4178,7 +4263,7 @@ def _run_verification(root: Path, *, code_root: Path | None = None) -> tuple[boo
             errors.append(f"Run '{rid}' metric mismatch between runs.jsonl and runs/{rid}/metrics.json")
         if (manifest.get("metrics") or {}) != disk_metrics:
             errors.append(f"Run '{rid}' metric mismatch between manifest.json and metrics.json")
-        for field in ("data_id", "data_source", "eval_hash", "eval_id", "eval_source", "eval_protocol_hash"):
+        for field in ("data_id", "data_source", "split", "exit_code", "eval_hash", "eval_id", "eval_source", "eval_protocol_hash"):
             if manifest.get(field) != r.get(field):
                 errors.append(f"Run '{rid}' {field} mismatch between runs.jsonl and manifest.json")
         if r.get("eval_id") and r["eval_id"] not in truth.get("evals", {}):
@@ -4187,7 +4272,7 @@ def _run_verification(root: Path, *, code_root: Path | None = None) -> tuple[boo
             active_eval_hashes.add(str(r["eval_hash"]))
         if manifest.get("dirty_eval_override") or r.get("dirty_eval_override"):
             warnings.append(f"Run '{rid}' was recorded with --allow-dirty-eval.")
-        if r.get("verdict") == "good" and r.get("hyp_id"):
+        if r.get("verdict") == "good" and _completed(r) and not r.get("dirty_eval_override") and r.get("hyp_id"):
             good_runs_by_hyp[r["hyp_id"]] = good_runs_by_hyp.get(r["hyp_id"], 0) + 1
 
     if len(active_eval_hashes) > 1:
@@ -4310,6 +4395,7 @@ def cmd_render(args: argparse.Namespace) -> int:
 def cmd_export_figure(args: argparse.Namespace) -> int:
     root, code_root = _resolve_workspace(args.root)
     ok, errors, _warnings = _run_verification(root, code_root=code_root)
+    verified = ok and not args.allow_unverified
     if not ok and not args.allow_unverified:
         for e in errors:
             print(f"BLOCKED (verify failed): {e}", file=sys.stderr)
@@ -4319,8 +4405,10 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     hyps = {h["id"]: h for h in _read_jsonl(_ledger_path(root, HYPOTHESES_LEDGER))}
     all_runs = _read_jsonl(_ledger_path(root, RUNS_LEDGER))
 
-    if args.runs:
-        wanted = [x.strip() for x in args.runs.split(",") if x.strip()]
+    if args.runs is not None:
+        wanted = [x.strip() for x in args.runs.split(",")]
+        if not all(wanted) or len(set(wanted)) != len(wanted):
+            raise ValueError("--runs requires nonempty, unique run IDs (no duplicates).")
         by_id = {r["run_id"]: r for r in all_runs}
         missing = [rid for rid in wanted if rid not in by_id]
         if missing:
@@ -4328,7 +4416,9 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
             return 1
         selected = [by_id[rid] for rid in wanted]
     else:
-        selected = [r for r in all_runs if r.get("status") == "active" and r.get("verdict") in {"good", "engineer"}]
+        selected = [r for r in all_runs if r.get("status") == "active"]
+        if not args.verdict:
+            selected = [r for r in selected if _completed(r) and r.get("verdict") in {"good", "engineer", "bad"}]
 
     if args.tier:
         allowed_tiers = {t.strip().upper() for t in args.tier.split(",") if t.strip()}
@@ -4337,16 +4427,25 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
         allowed_v = {v.strip().lower() for v in args.verdict.split(",") if v.strip()}
         selected = [r for r in selected if str(r.get("verdict", "")).lower() in allowed_v]
 
+    if args.runs is not None and len(selected) != len(wanted):
+        excluded = set(wanted) - {r["run_id"] for r in selected}
+        raise ValueError(f"Requested runs excluded by filters: {', '.join(sorted(excluded))}")
     eval_hashes = {str(r.get("eval_hash", "")) for r in selected if r.get("eval_hash")}
     dirty_runs = [r["run_id"] for r in selected if r.get("dirty_eval_override")]
-    if not args.allow_unverified:
-        if any(r["status"] != "active" or r.get("verdict") in UNGRADED for r in selected):
-            print("BLOCKED: Finalize and grade the selected runs before exporting. Archived runs are excluded from verification.", file=sys.stderr)
+    if verified:
+        if not selected:
+            raise ValueError("No runs matched. Cannot export an empty verified handoff.")
+        if any(not _completed(r) or r.get("verdict") in UNGRADED for r in selected):
+            print("BLOCKED: Finalize and grade the selected runs before exporting. Failed, running and archived runs cannot be verified.", file=sys.stderr)
             return 1
         if len({_scope(r)[3:] for r in selected}) > 1 or any(_ambiguous_scope(truth, r) for r in selected):
             print("BLOCKED: Mixed or ambiguous evaluations or missing --data. Filter with --runs/--tier or pass --allow-unverified.",
                   file=sys.stderr)
             return 1
+        if len(list(_current_eval_runs(truth, selected))) != len(selected):
+            raise ValueError("Selected runs do not match the current frozen evaluation digest.")
+        for run in selected:
+            _check_tier(truth, run.get("tier", ""), run.get("split", ""))
         if dirty_runs:
             print(
                 f"BLOCKED: Selected runs include --allow-dirty-eval overrides ({', '.join(dirty_runs)}). "
@@ -4358,11 +4457,14 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     if not selected:
         print("WARN: No runs matched the export-figure filters; writing an empty summary CSV.", file=sys.stderr)
 
+    label = "Verified" if verified else "UNVERIFIED_OVERRIDE"
+    status = "PASS" if verified else label
+    splits = ", ".join(sorted({r.get("split") or "unspecified" for r in selected}))
     out_dir = _resolve_project_path(root, args.out)
     src_dir = out_dir / "Source_Data"
     src_dir.mkdir(parents=True, exist_ok=True)
 
-    meta_cols = ["run_id", "tier", "hyp_id", "hyp_title", "method_id", "data_id", "verdict", "duration_sec",
+    meta_cols = ["run_id", "tier", "hyp_id", "hyp_title", "method_id", "data_id", "split", "verdict", "duration_sec",
                  "eval_hash", "eval_id", "eval_protocol_hash", "git_commit"]
     meta_set = set(meta_cols)
     raw_metric_keys = sorted({k for r in selected for k in (r.get("metrics") or {}).keys()})
@@ -4389,6 +4491,7 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
                 "hyp_title": hyps.get(hid, {}).get("title", ""),
                 "method_id": r.get("method_id", ""),
                 "data_id": r.get("data_id", ""),
+                "split": r.get("split", ""),
                 "verdict": r.get("verdict", ""),
                 "duration_sec": r.get("duration_sec") if r.get("duration_sec") is not None else "",
                 "eval_hash": r.get("eval_hash", ""),
@@ -4406,31 +4509,33 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     # Emit INDEX.csv compatible with cns-figure-skill's Source_Data/INDEX.csv convention
     idx_path = src_dir / "INDEX.csv"
     with idx_path.open("w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=["panel", "file", "columns", "description"])
+        writer = csv.DictWriter(fh, fieldnames=["panel", "file", "columns", "description", "split"])
         writer.writeheader()
         writer.writerow(
             {
                 "panel": "ALL",
                 "file": "experiment_summary.csv",
                 "columns": ";".join(fieldnames),
-                "description": f"Verified CNS research runs ({len(selected)} rows) traced to .cns/runs/<run_id>/metrics.json",
+                "split": splits,
+                "description": f"{label} CNS research runs ({len(selected)} rows) traced to .cns/runs/<run_id>/metrics.json",
             }
         )
 
     prov_lines = [
-        f"# Verified Experiment Provenance — {truth['project'].get('name', root.name)}",
+        f"# {label} Experiment Provenance — {truth['project'].get('name', root.name)}",
         "",
         f"- Exported (UTC): `{_utc_now()}`",
         f"- North Star Thesis: {truth['project'].get('thesis') or truth['project'].get('goal') or 'TBD'}",
         f"- Current Phase: {truth['project'].get('current_phase') or 'unset'}",
-        f"- Verification status: `{'PASS' if ok else 'UNVERIFIED_OVERRIDE'}`",
+        f"- Verification status: `{status}`",
+        f"- Split(s): `{splits}`",
         f"- Eval Hash(es): `{', '.join(sorted(eval_hashes)) if eval_hashes else _combined_eval_hash(truth)}`",
         f"- Primary Metric: `{truth['project'].get('primary_metric') or 'unset'}`",
         f"- Selected Runs ({len(selected)}): {', '.join(r['run_id'] for r in selected) or 'none'}",
         "",
         "## Source Data",
         "- `Source_Data/INDEX.csv` — canonical index compatible with `cns-figure-skill`.",
-        "- `Source_Data/experiment_summary.csv` — verified run-level table directly traced to `.cns/runs/<run_id>/metrics.json`.",
+        "- `Source_Data/experiment_summary.csv` — run-level table from `.cns/runs/<run_id>/metrics.json`.",
         "",
         "## Registered Datasets",
     ]
@@ -4465,23 +4570,32 @@ def cmd_export_figure(args: argparse.Namespace) -> int:
     story_lines = [
         f"# Experiment Handoff for CNS Results Figure — {truth['project'].get('name', root.name)}",
         "",
+        f"Verification status: `{status}` · Split(s): `{splits}`",
+        "",
         "Feed `Source_Data/experiment_summary.csv`, `PROVENANCE.md`, and the distilled findings below directly into `cns-figure-skill`.",
         "",
         kn_text.strip(),
     ]
     _atomic_write_text(out_dir / "EXPERIMENT_STORY_HANDOFF.md", "\n".join(story_lines) + "\n")
 
-    print(f"Exported verified figure handoff ({len(selected)} runs) -> {out_dir}")
+    print(f"Exported {label} figure handoff ({len(selected)} runs) -> {out_dir}")
     return 0
 
 
-def _pick_best_ref_run(candidates: list[dict[str, Any]], target: dict[str, Any]) -> dict[str, Any] | None:
+def _pick_best_ref_run(candidates: list[dict[str, Any]], target: dict[str, Any],
+                       primary: str = "", *, champion: bool = False) -> dict[str, Any] | None:
     scope = _scope(target)
-    for verdict in ("good", "engineer"):
-        for r in reversed(candidates):
-            if r.get("verdict") == verdict and not r.get("dirty_eval_override") and _scope(r) == scope:
-                return r
-    return None
+    metric, direction = _parse_metric_spec(primary)
+    verdicts = {"good"} if champion else {"good", "engineer"}
+    matches = [r for r in reversed(candidates) if r.get("verdict") in verdicts and _completed(r)
+               and not r.get("dirty_eval_override") and _scope(r) == scope]
+
+    def rank(run: dict[str, Any]) -> tuple[float, bool]:
+        value = _metric_numeric((run.get("metrics") or {}).get(metric))
+        score = -math.inf if value is None else (value if direction == "higher" else -value)
+        return score, run.get("verdict") == "good"
+
+    return max(matches, key=rank, default=None)
 
 
 def cmd_compare(args: argparse.Namespace) -> int:
@@ -4499,6 +4613,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     ref = None
     against = (args.against or "champion").strip()
     source, reason = "baseline", ""
+    primary = truth.get("project", {}).get("primary_metric") or ""
     if against in by_id:
         ref = by_id[against]
         source = "explicit_run"
@@ -4506,28 +4621,31 @@ def cmd_compare(args: argparse.Namespace) -> int:
         print("ERROR: Ambiguous evaluation protocol or missing --data. Pass --against RUN_ID for an unverified comparison.", file=sys.stderr)
         return 1
     else:
-        runs = [r for r in runs if r["run_id"] != cand["run_id"] and r.get("status") == "active"
+        runs = [r for r in _current_eval_runs(truth, runs) if r["run_id"] != cand["run_id"]
                 and not _ambiguous_scope(truth, r)]
     if ref is None and against.lower() == "champion":
         source = "project_champion"
         champ_hyp = next((h for h in reversed(hyps) if h.get("status") == "champion"), None)
         if champ_hyp:
             pool = [r for r in runs if r.get("hyp_id") == champ_hyp["id"]]
-            ref = _pick_best_ref_run(pool, cand)
+            ref = _pick_best_ref_run(pool, cand, primary, champion=True)
         if ref is None:
             champ_m = next((m["id"] for m in truth.get("methods", {}).values() if m.get("status") == "champion"), None)
             if champ_m:
                 pool = [r for r in runs if r.get("method_id") == champ_m]
-                ref = _pick_best_ref_run(pool, cand)
+                ref = _pick_best_ref_run(pool, cand, primary, champion=True)
         if ref is None:
             against, source = "baseline", "baseline_fallback"
             reason = ("No eligible project champion run in this scope." if champ_hyp or champ_m
                       else "No project champion registered.")
     if ref is None and against.lower() == "baseline":
-        base_m = next((m["id"] for m in truth.get("methods", {}).values() if m.get("status") == "baseline"), None)
-        if base_m:
-            pool = [r for r in runs if r.get("method_id") == base_m]
-            ref = _pick_best_ref_run(pool, cand)
+        baselines = {m["id"] for m in truth.get("methods", {}).values() if m.get("status") == "baseline"}
+        pool = [r for r in runs if r.get("method_id") in baselines]
+        ref = _pick_best_ref_run(pool, cand, primary)
+        if ref:
+            reason = f"{reason} Selected baseline {ref['method_id']} ({ref['run_id']})".strip()
+            if primary and _metric_numeric(ref.get("metrics", {}).get(_parse_metric_spec(primary)[0])) is not None:
+                reason += f" by {primary}"
     if ref is None:
         print(f"ERROR: Could not resolve reference run for '--against {args.against}'. Pass an explicit run_id.", file=sys.stderr)
         return 1
@@ -4574,7 +4692,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if any(_unbound_data(truth, r) for r in (cand, ref)):
         same_scope = False if same_scope is False else None
         warning = (warning + " [UNVERIFIED] Missing or unknown --data binding.").strip()
-    scope_fields = ("track", "data_id", "data_source", "tier", "eval_id", "eval_protocol_hash", "eval_source")
+    scope_fields = ("track", "data_id", "split", "data_source", "tier", "eval_id", "eval_protocol_hash", "eval_source")
 
     # Show committed git diff between ref_commit and cand_commit (critical when following Git Ratchet!)
     ref_commit = ref.get("git_commit")
@@ -4927,7 +5045,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--goal", default="", help="Alias for --thesis.")
     sp.add_argument("--phase", default="", help="Current phase focus (e.g. 'Stage 1: verify core assumption A').")
     sp.add_argument("--phase-exit", default="", help="Observable exit criterion to finish the current phase.")
-    sp.add_argument("--non-goal", action="append", default=[], help="Repeatable out-of-scope item for the current phase (anti-drift).")
+    sp.add_argument("--non-goal", action="append", default=[], help="User-stated out-of-scope item for the current phase (do not invent project-wide test bans).")
     sp.add_argument("--roadmap", default="", help="Comma-separated phased roadmap (e.g. 'Stage 1: A, Stage 2: B, Stage 3: Full').")
     sp.add_argument("--primary-metric", default="", help="Primary metric in 'name:higher' or 'name:lower' format.")
     sp.add_argument("--key-metric", action="append", default=[], help="Optional extra frontier metric (repeatable, capped at 3 total with primary).")
@@ -4949,7 +5067,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--thesis", default="", help="Update overarching project innovation thesis (only after explicit pivot alignment).")
     sp.add_argument("--phase", default="", help="Set current phase focus.")
     sp.add_argument("--phase-exit", default=None, help="Set observable exit criterion for current phase.")
-    sp.add_argument("--non-goal", action="append", default=None, help="Set repeatable out-of-scope anti-drift items for current phase.")
+    sp.add_argument("--non-goal", action="append", default=None, help="Set repeatable user-stated exclusions for current phase (pass '' to clear; never ban test splits project-wide).")
     sp.add_argument("--roadmap", default=None, help="Set comma-separated phased roadmap (optional ':done|:active|:upcoming').")
     sp.add_argument("--mark-done", default="", help="Mark a roadmap stage name as done.")
     sp.add_argument("--activate", default="", help="Activate a roadmap stage name and mark previous active stage as done.")
@@ -4994,6 +5112,7 @@ def build_parser() -> argparse.ArgumentParser:
     rds.add_argument("--prep-script", help="Reusable preparation script, normally under src/data/.")
     rds.add_argument("--notes")
     rds.add_argument("--overwrite", action="store_true", help="Allow shared paths/sources or corrections. Used IDs permit notes only.")
+    rds.add_argument("--split", help="Optional split label, e.g. train, val or test.")
     rds.set_defaults(func=cmd_register)
 
     rm = rsub.add_parser("method", help="Register or update a canonical method entry (merges into existing fields).")
@@ -5012,6 +5131,7 @@ def build_parser() -> argparse.ArgumentParser:
     reval.add_argument("--files", default="", help="Comma-separated eval files/dirs.")
     reval.add_argument("--freeze", action="store_true")
     reval.add_argument("--notes", default="")
+    reval.add_argument("--split", help="Optional split label, e.g. train, val or test.")
     reval.set_defaults(func=cmd_register)
 
     rq = rsub.add_parser("quarantine", help="Mark obsolete files/dirs as do-not-use and shield them in .rgignore.")
@@ -5129,7 +5249,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--verdict", choices=("pending", "good", "engineer", "bad"), default="pending")
     sp.add_argument("--gpu", default="", help="GPU IDs (e.g. '0' or '0,1'); sets CUDA_VISIBLE_DEVICES automatically when numeric.")
     sp.add_argument("--metric", action="append", default=[], help="Repeatable key=value metric.")
-    sp.add_argument("--metrics-json", default="", help="Optional JSON object file emitted by the run.")
+    sp.add_argument("--metrics-json", "--metrics-out", default="", help="Optional JSON object file emitted by the run.")
     sp.add_argument("--attach", action="append", default=[], help="Repeatable scratch script to archive inside this run snapshot.")
     sp.add_argument("--wandb-url", default="")
     sp.add_argument("--notes", default="")
@@ -5251,7 +5371,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_render)
 
     sp = sub.add_parser("export-figure", help="Export verified run summary, Source_Data/INDEX.csv, and provenance for cns-figure-skill.")
-    sp.add_argument("--runs", default="", help="Comma-separated run IDs (defaults to all non-bad active runs).")
+    sp.add_argument("--runs", help="Comma-separated run IDs (defaults to completed graded active runs).")
     sp.add_argument("--tier", default="", help="Optional comma-separated tier filter (e.g. L2 or L1,L2).")
     sp.add_argument("--verdict", default="", help="Optional comma-separated verdict filter (e.g. good).")
     sp.add_argument("--out", default="figures_handoff")

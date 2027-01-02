@@ -47,6 +47,86 @@ class TestCompare(unittest.TestCase):
     def record(self, *args):
         return self.data("record", "--metric", "score=1", "--verdict", "good", *args)["run_id"]
 
+    def add_hyp(self):
+        self.cli("hyp", "add", "--title", "Gate", "--limitation", "Noise", "--plain", "Remove noise",
+                 "--prediction", "Lower variance", "--falsify", "No change")
+
+    def test_split_binding_promotion_and_figure_handoff(self):
+        self.add_hyp()
+        self.cli("register", "dataset", "--id", "dev", "--path", "data", "--split", "validation")
+        dev = ("--data", "dev", "--eval", "A", "--hyp", "H01")
+        old = self.record(*dev, "--tier", "L2")
+        self.freeze("server")
+        self.cli("register", "eval", "--id", "server", "--split", "TEST")
+        self.cli("register", "dataset", "--id", "training", "--path", "data", "--split", "train")
+        self.cli("record", *dev, "--tier", "L2", expected=1)
+        self.cli("export-figure", "--tier", "L2", expected=1)
+        self.cli("export-figure", "--runs", old, "--allow-unverified")
+        diagnostic = self.record(*dev, "--tier", "L1")
+        self.cli("verdict", diagnostic, "--tier", "L2", expected=1)
+        promote = ("hyp", "update", "--id", "H01", "--status", "champion")
+        self.assertIn("test", self.cli(*promote, expected=1))
+        self.cli("export-figure", "--runs", diagnostic)
+        folder = self.root / "figures_handoff"
+        for path in ("PROVENANCE.md", "EXPERIMENT_STORY_HANDOFF.md", "Source_Data/INDEX.csv",
+                     "Source_Data/experiment_summary.csv"):
+            self.assertIn("validation", (folder / path).read_text())
+        row = self.data("record", "--data", "training", "--eval", "server", "--tier", "L2",
+                        "--hyp", "H01", "--verdict", "good", "--metric", "score=2")
+        self.assertEqual(row["split"], "test")
+        self.cli(*promote)
+        self.cli("export-figure", "--runs", row["run_id"])
+        self.assertIn("PASS", (folder / "PROVENANCE.md").read_text())
+
+    def test_failed_or_live_run_cannot_certify_results(self):
+        self.add_hyp()
+        flags = ("--hyp", "H01", "--eval", "A", "--metric", "score=99", "--exit-code", "3")
+        self.cli("record", *flags, "--verdict", "good", expected=1)
+        failed = self.data("record", *flags, "--verdict", "engineer")["run_id"]
+        live = self.data("start", "--hyp", "H01", "--eval", "A", "--pid", str(os.getpid()))["run_id"]
+        for rid in (failed, live):
+            self.cli("verdict", rid, "--verdict", "good", expected=1)
+            self.cli("export-figure", "--runs", rid, expected=1)
+        self.assertFalse(self.data("status")["frontier"])
+        self.cli("hyp", "update", "--id", "H01", "--status", "champion", expected=1)
+
+    def test_negative_controls_selection_and_override_labels(self):
+        bad = self.record("--verdict", "bad", "--eval", "A")
+        good = self.record("--eval", "A")
+        folder = self.root / "figures_handoff"
+        for flags in [("--runs", bad), ("--verdict", "bad")]:
+            self.cli("export-figure", *flags)
+            csv = (folder / "Source_Data/experiment_summary.csv").read_text()
+            self.assertIn(bad, csv)
+            self.assertNotIn(good, csv)
+        for flags in [("--runs", ""), ("--runs", f"{good},{good}"), ("--runs", f"{good},unknown"), ("--tier", "L2"),
+                      ("--runs", f"{good},{bad}", "--verdict", "good")]:
+            self.cli("export-figure", *flags, expected=1)
+        out = self.cli("export-figure", "--runs", bad, "--allow-unverified")
+        for text in [out, *((folder / p).read_text() for p in
+                            ("PROVENANCE.md", "EXPERIMENT_STORY_HANDOFF.md", "Source_Data/INDEX.csv"))]:
+            self.assertIn("UNVERIFIED_OVERRIDE", text)
+            self.assertNotIn("PASS", text)
+            self.assertNotIn("Verified", text)
+        self.cli("register", "eval", "--id", "A", "--cmd", "changed")
+        self.assertIn("digest", self.cli("export-figure", "--runs", good, expected=1))
+
+    def test_best_matched_baseline_and_champion(self):
+        self.cli("register", "method", "--id", "strong", "--status", "baseline")
+        self.record("--method", "base", "--eval", "A")
+        strong = self.record("--method", "strong", "--eval", "A", "--metric", "score=3")
+        self.record("--method", "strong", "--eval", "A")
+        cand = self.record("--eval", "A")
+        report = self.data("compare", cand)
+        self.assertEqual(report["reference"], strong)
+        self.assertIn(strong, report["reference_reason"])
+        self.add_hyp()
+        best = self.record("--hyp", "H01", "--eval", "A", "--metric", "score=4")
+        self.record("--hyp", "H01", "--eval", "A")
+        self.record("--hyp", "H01", "--eval", "A", "--metric", "score=5", "--verdict", "engineer")
+        self.cli("hyp", "update", "--id", "H01", "--status", "champion")
+        self.assertEqual(self.data("compare", cand)["reference"], best)
+
     def test_data_binding_and_selected_export(self):
         for ds in ("used", "unrelated"):
             (self.root / ds).mkdir()
@@ -366,6 +446,14 @@ class TestIntegrity(unittest.TestCase):
             (row["exit_code"], row["verdict"], row["metrics"]), (-signal.SIGTERM, "pending", {"score": 2})
         )
         self.assertIn("interrupted", row["notes"])
+
+    def test_nested_linked_checkout_preserves_code_root(self):
+        worktree = self.root / ".worktrees" / "exp"
+        subdir = worktree / "src"
+        subdir.mkdir(parents=True)
+        with patch.object(lab, "_git_common_main_root", return_value=(self.root, worktree)):
+            for start in (worktree, subdir):
+                self.assertEqual(lab._resolve_workspace(str(start)), (self.root, worktree))
 
     def test_owning_code_tree_freezes(self):
         code = self.root.parent / "linked"

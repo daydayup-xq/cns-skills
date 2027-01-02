@@ -320,6 +320,36 @@ class TestCnsEvolve(unittest.TestCase):
             self.assertEqual(p_ok["submit_argv_after_user_approval"][0:3], ["gh", "issue", "create"])
             self.assertEqual(_run_evo(state, "scrub", str(clean_out))[0], 0)
 
+    def test_duplicate_lookup_waits_for_clean_title_and_body(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            cns_evolve, "_search_upstream_issues", return_value=("ok", [])
+        ) as search:
+            args = ("draft-issue", "--skill", "demo", "--check-duplicates", "--repro", "example",
+                    "--why-universal", "shared", "--net-complexity", "0", "--proposal", "fix")
+            secret = "API_KEY=" + '"SuperSecretValue12345"'
+            for title, problem in [(secret, "issue"), ("issue", secret)]:
+                rc, _, _ = _run_evo(Path(tmp), *args, "--title", title, "--problem", problem)
+                self.assertEqual(rc, 1)
+                search.assert_not_called()
+            rc, _, _ = _run_evo(Path(tmp), *args, "--title", "clean", "--problem", "issue")
+            self.assertEqual(rc, 0)
+            search.assert_called_once()
+
+    def test_shadow_early_consolidation_requires_force(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            rc, output, err = _run_evo(state, "shadow", "start", "--skill", "demo", "--module", "mod",
+                                       "--op", "delete", "--hypothesis", "obsolete", "--delta-lines", "-1", "--json")
+            self.assertEqual(rc, 0, err)
+            resolve = ("shadow", "resolve", "--id", json.loads(output)["id"], "--outcome", "consolidated")
+            rc, _, err = _run_evo(state, *resolve)
+            self.assertEqual(rc, 1)
+            self.assertIn("--force", err)
+            self.assertFalse((state / "history.jsonl").exists())
+            self.assertEqual(_run_evo(state, *resolve, "--force")[0], 0)
+
     def test_long_horizon_shadow_trials_and_offline_dream_consolidation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "state"

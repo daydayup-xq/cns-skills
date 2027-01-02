@@ -1913,6 +1913,41 @@ def _path_endpoints_and_tangents(
     return first_seg, last_seg
 
 
+def _is_arrowhead(marker: ET.Element) -> bool:
+    """Recognize a right-pointing triangle or the kit's inset-base arrowhead."""
+    if len(marker) != 1:
+        return False
+    shape = marker[0]
+    if shape.get("transform") or shape.get("fill", marker.get("fill")) == "none":
+        return False
+    tag = shape.tag.split("}")[-1]
+    if tag == "path":
+        match = re.fullmatch(r"\s*M([\d\s.,+L-]+)[Zz]\s*", shape.get("d", ""))
+        if not match:
+            return False
+        coords = match[1]
+    elif tag == "polygon":
+        coords = shape.get("points", "")
+    else:
+        return False
+    try:
+        values = [float(v) for v in re.split(r"[\s,L]+", coords.strip())]
+    except ValueError:
+        return False
+    if len(values) not in (6, 8):
+        return False
+    points = list(zip(values[::2], values[1::2]))
+    tip = max(range(len(points)), key=lambda i: points[i][0])
+    x, y = points[tip]
+    left, right = points[tip - 1], points[(tip + 1) % len(points)]
+    if left[0] != right[0] or x <= left[0] or not min(left[1], right[1]) < y < max(left[1], right[1]):
+        return False
+    if len(points) == 4:
+        inset = points[(tip + 2) % 4]
+        return left[0] < inset[0] < x and inset[1] == y
+    return True
+
+
 def _materialize_svg_markers(svg_text: str) -> str:
     """Replace SVG <marker> arrowheads with explicit <polygon> triangles for Office compatibility."""
     ET.register_namespace("", _SVG_NS_URI)
@@ -1926,7 +1961,7 @@ def _materialize_svg_markers(svg_text: str) -> str:
     for elem in root.iter():
         if elem.tag.split("}")[-1].lower() == "marker":
             mid = elem.attrib.get("id")
-            if not mid:
+            if not mid or not _is_arrowhead(elem):
                 continue
             mw = float(re.sub(r"[^0-9.]", "", elem.attrib.get("markerWidth", "6")) or 6.0)
             mh = float(re.sub(r"[^0-9.]", "", elem.attrib.get("markerHeight", "5")) or 5.0)

@@ -749,15 +749,11 @@ def cmd_draft_issue(args: argparse.Namespace) -> int:
 
     dup_status = "skipped"
     duplicates: list[dict[str, Any]] = []
-    if args.check_duplicates:
-        dup_status, duplicates = _search_upstream_issues(repo, f"{args.skill} {clean_title}")
 
     evidence_str = (args.evidence or "").strip()
     preflight_warnings: list[str] = []
     if not evidence_str:
         preflight_warnings.append("Missing --evidence (`file:line` or command output); add concrete evidence before posting.")
-    if dup_status in {"gh_missing", "error"}:
-        preflight_warnings.append(f"Duplicate check could not complete ({dup_status}); verify manually on GitHub before posting.")
 
     repro_text = args.repro.strip()
     fence = _safe_fence(repro_text)
@@ -796,6 +792,10 @@ def cmd_draft_issue(args: argparse.Namespace) -> int:
 
     # NEVER write unsanitized leaky content to disk or emit a submit command when scrub fails
     if scrub_clean:
+        if args.check_duplicates:
+            dup_status, duplicates = _search_upstream_issues(repo, f"{args.skill} {clean_title}")
+            if dup_status in {"gh_missing", "error"}:
+                preflight_warnings.append(f"Duplicate check could not complete ({dup_status}). Verify manually before posting.")
         if out_path is not None:
             _atomic_write_text(out_path, body_text)
             written_path = str(out_path)
@@ -919,10 +919,10 @@ def cmd_shadow(args: argparse.Namespace) -> int:
                 continue
             started = _parse_iso_utc(str(s.get("started_at") or ""))
             end_dt = _parse_iso_utc(str(s.get("resolved_at") or "")) if s.get("status") != "observing" else now
-            elapsed_days = round(((end_dt or now) - started).total_seconds() / 86400.0, 1) if started else 0.0
+            elapsed_days = ((end_dt or now) - started).total_seconds() / 86400.0 if started else 0.0
             win = int(s.get("window_days") or DEFAULT_SHADOW_DAYS)
             mature = s.get("status") == "observing" and elapsed_days >= win
-            items.append({**s, "elapsed_days": elapsed_days, "mature": mature})
+            items.append({**s, "elapsed_days": round(elapsed_days, 1), "mature": mature})
         if args.json:
             print(json.dumps({"shadows": items}, indent=2, ensure_ascii=False))
         else:
@@ -950,6 +950,12 @@ def cmd_shadow(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+        if args.outcome == "consolidated" and not args.force:
+            started = _parse_iso_utc(str(target.get("started_at") or ""))
+            window = int(target.get("window_days") or DEFAULT_SHADOW_DAYS)
+            if not started or now - started < dt.timedelta(days=window):
+                print(f"ERROR: {args.id} has not completed its {window}-day window. Wait or pass --force.", file=sys.stderr)
+                return 1
         target["status"] = "resolved"
         target["resolved_at"] = _utc_now()
         target["outcome"] = args.outcome
@@ -1278,6 +1284,7 @@ def build_parser() -> argparse.ArgumentParser:
     sh_res = ssub.add_parser("resolve", parents=[common], help="Finalize a shadow trial and sync outcome into RRSI history.jsonl.")
     sh_res.add_argument("--id", required=True)
     sh_res.add_argument("--outcome", choices=("consolidated", "reverted_load_bearing"), required=True)
+    sh_res.add_argument("--force", action="store_true", help="Allow consolidation before the observation window ends.")
     sh_res.add_argument("--notes", default="")
     sh_res.add_argument("--json", action="store_true")
     sh_res.set_defaults(func=cmd_shadow)

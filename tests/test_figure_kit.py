@@ -282,6 +282,70 @@ Replication across subjects (n = 120 subjects across three independent validatio
             self.assertTrue(nat_res["has_dispersion"], f"Failed to detect dispersion cue in: {cue}")
             self.assertEqual(nat_res["warnings"], [])
 
+    def test_signature_tracks_geometry_and_masks_without_display_layout(self):
+        fig, ax = plt.subplots()
+        bars = ax.bar([1, 2], [2, 3])
+        lines = ax.errorbar([1], [2], yerr=[1])[2][0]
+        band = ax.fill_between([1, 2], [0, 1], [2, 3])
+        image = ax.imshow(np.zeros((2, 2)))
+        sig = cns.plotted_data_signature(fig)
+        fig.set_size_inches(7, 3)
+        ax.set_xlim(-2, 5)
+        fig.canvas.draw()
+        self.assertEqual(sig, cns.plotted_data_signature(fig))
+        for change in (
+            lambda: bars[0].set_height(4),
+            lambda: lines.set_segments([[(1, 0), (1, 4)]]),
+            lambda: band.set_verts([[(1, 0), (2, 1), (2, 5), (1, 2)]]),
+            lambda: image.set_data(np.ma.array(np.zeros((2, 2)), mask=[[1, 0], [0, 0]])),
+        ):
+            change()
+            new = cns.plotted_data_signature(fig)
+            self.assertNotEqual(sig, new)
+            sig = new
+
+    def test_scalar_raster_preserves_range_and_aspect(self):
+        for dtype in (np.float32, np.uint16):
+            _, ax = plt.subplots()
+            data = np.array([[0, 300], [1000, 4000]], dtype=dtype)
+            plate = cns.embed_raster_plate(ax, data, 40, 15)
+            np.testing.assert_array_equal(plate.get_array(), data)
+            self.assertEqual(ax.get_aspect(), 1)
+            large = np.repeat(np.repeat(data, 100, axis=0), 100, axis=1)
+            plate = cns.embed_raster_plate(ax, large, 2, 2, aspect="auto")
+            self.assertEqual(ax.get_aspect(), "auto")
+            self.assertLess(plate.get_array().shape[0], 200)
+            self.assertGreater(plate.get_array().max(), 1000)
+
+    def test_handoff_rebuild_excludes_retracted_and_stale_files(self):
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            release, out, archive = (Path(tmp) / name for name in ("release", "handoff", "handoff.zip"))
+            fig = cns.ensure_fig_bundle(release, "Fig1")
+            withdrawn = cns.ensure_fig_bundle(release, "Fig2")
+            (withdrawn / "Main.png").write_bytes(b"png")
+            csv = fig / "Source_Data/values.csv"
+            csv.write_text("value\n3\n")
+            cns.build_ai_handoff_package(release, out, archive)
+            self.assertTrue((out / "Fig2/Main.png").is_file())
+            self.assertTrue((out / "Fig1/Source_Data/values.csv").is_file())
+            with mock.patch.object(cns.shutil, "copy2", side_effect=OSError("copy failed")):
+                with self.assertRaises(OSError):
+                    cns.build_ai_handoff_package(release, out)
+            self.assertTrue((out / "Fig1/Source_Data/values.csv").is_file())
+            withdrawn.rename(release / "withdrawn")
+            (release / "Main_Figures_All.pdf").write_bytes(b"old")
+            cns.build_ai_handoff_package(release, out, archive, max_source_file_mb=0)
+            with zipfile.ZipFile(archive) as zf:
+                for stale in ("Fig2/Main.png", "Fig1/Source_Data/values.csv", "Main_Figures_All.pdf"):
+                    self.assertFalse((out / stale).exists())
+                    self.assertNotIn("handoff/" + stale, zf.namelist())
+            for target in (release, fig, release / "withdrawn", Path(tmp)):
+                with self.assertRaises(ValueError):
+                    cns.build_ai_handoff_package(release, target)
+            self.assertTrue(csv.is_file())
+
     def test_lifecycle_archival_cleanup_and_handoff(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)

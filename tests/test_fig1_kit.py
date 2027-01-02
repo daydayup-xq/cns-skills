@@ -344,6 +344,23 @@ class TestCNSFig1Kit(unittest.TestCase):
         self.assertEqual(leg["block_count"], 1)
         self.assertEqual(leg["warnings"], [], f"Unexpected descriptive Mode 1 legend warnings: {leg['warnings']}")
 
+    def test_office_materializes_only_arrowheads(self):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><defs>'
+            '<marker id="stop"><path d="M 5 0 L 5 8" stroke="black"/></marker>'
+            '<marker id="dot"><circle cx="5" cy="5" r="3"/></marker>'
+            '<marker id="arr"><polygon points="0,0 9,4 0,8"/></marker>'
+            + fig1.svg_arrow_marker_def("kit") + '</defs>'
+            '<line x2="50" marker-start="url(#stop)" marker-end="url(#arr)"/>'
+            '<line x2="75" marker-start="url(#kit)" marker-end="url(#dot)"/></svg>'
+        )
+        office = fig1._prepare_svg_for_office(svg).decode()
+        self.assertIn('marker-start="url(#stop)"', office)
+        self.assertIn('marker-end="url(#dot)"', office)
+        self.assertNotIn('url(#arr)', office)
+        self.assertNotIn('url(#kit)', office)
+        self.assertEqual(office.count("<polygon"), 3)
+
     def test_svg_arrow_marker_def_and_refx_protrusion_audit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
