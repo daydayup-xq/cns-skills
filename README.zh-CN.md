@@ -63,9 +63,11 @@ python3 install.py
 指定目标 Agent、单个技能或仅安装到当前项目工作区：
 
 ```bash
+python3 install.py --link                      # 单源软链接安装（默认开启每周静默自动更新）
 python3 install.py --target codex              # 或 claude / antigravity / cursor / agents
 python3 install.py --skill research            # 或 figure / writing / evolve / all
 python3 install.py --workspace /path/to/repo   # 安装到 <repo>/.agents/skills/
+python3 install.py --update                    # 立即检查 GitHub 更新（--auto-update off 可关闭自动更新）
 python3 install.py --uninstall                 # 干净卸载
 ```
 

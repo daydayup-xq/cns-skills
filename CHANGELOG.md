@@ -2,9 +2,10 @@
 
 All notable releases of `cns-skills` are documented here.
 
-## Unreleased (2027-01-02) — Per-run split discipline & verification integrity
+## Unreleased (2027-01-02) — Per-run split discipline, single-source sync & silent weekly updates
 
 - Isolate `train` (fitting), `validation` (checkpoint selection and tuning), and `test` **per run** rather than hiding `test` across a project: evaluate fixed candidates on `test` during development, support optional `--split` metadata and `non_goals` phase-transition reminders in `cns_lab.py`, and report `test` results for `L2` and paper benchmarks.
+- Add single-source symlink installation (`install.py --link`, with automatic atomic-copy fallback for git-tracked workspace skill directories), silent weekly GitHub ETag auto-updates (`install.py --update`, protecting dirty or ahead-of-remote local edits and `"pin_skills": true` workspaces), and automatic in-place refresh of stale managed `<!-- cns-research:start -->` blocks in `AGENTS.md`.
 - Harden CLI and handoff integrity across `cns_lab.py`, `cns_figure_kit.py`, `cns_fig1_kit.py`, and `cns_evolve.py`: exclude failed/stale runs from rankings and verified exports, ignore multi-seed repeats in `PLATEAU DETECTED` and pending/crashed/`engineer` runs in `OVER-PATCHED`, resolve nested Git worktree `code_root` before shared `.cns` ledgers, purge stale handoff artifacts, cover error bars/masks/data-space patches in `plotted_data_signature`, preserve scalar image dynamic range and SVG T-bar inhibition markers in PPTX export, and scrub titles before GitHub duplicate checks.
 
 ## Unreleased (2026-12-27) — Research handoffs and evidence retrieval

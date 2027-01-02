@@ -2247,4 +2247,11 @@ def _cli_main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(_cli_main())
+    _rc = _cli_main()
+    try:
+        from cns_figure_kit import _maybe_trigger_auto_update
+
+        _maybe_trigger_auto_update()
+    except Exception:
+        pass
+    raise SystemExit(_rc)

@@ -63,9 +63,11 @@ python3 install.py
 Target a specific agent, single skill, or project workspace:
 
 ```bash
+python3 install.py --link                      # single-source symlinks (weekly silent auto-update enabled by default)
 python3 install.py --target codex              # or claude / antigravity / cursor / agents
 python3 install.py --skill research            # or figure / writing / evolve / all
 python3 install.py --workspace /path/to/repo   # installs to <repo>/.agents/skills/
+python3 install.py --update                    # check GitHub now (--auto-update off to disable)
 python3 install.py --uninstall                 # clean removal
 ```
 

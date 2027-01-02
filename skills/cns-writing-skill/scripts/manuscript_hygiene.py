@@ -572,5 +572,44 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if report["ok"] else 1
 
 
+def _maybe_trigger_auto_update() -> None:
+    try:
+        import os
+        import subprocess
+        import time
+
+        if "unittest" in sys.modules or "pytest" in sys.modules:
+            return
+        if os.environ.get("CNS_AUTO_UPDATE", "").strip().lower() in {"0", "false", "off", "no"}:
+            return
+        env_home = os.environ.get("CNS_EVOLVE_HOME", "").strip()
+        sdir = Path(env_home).expanduser().resolve() if env_home else (Path.home() / ".cns-evolve").resolve()
+        reg_path = sdir / "installs.json"
+        updater_py = sdir / "updater.py"
+        if not (reg_path.is_file() and updater_py.is_file()):
+            return
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        if not isinstance(reg, dict) or not reg.get("auto_update", True):
+            return
+        interval_sec = max(1, int(reg.get("interval_days", 7))) * 86400.0
+        ust_path = sdir / "update_state.json"
+        ust = json.loads(ust_path.read_text(encoding="utf-8")) if ust_path.is_file() else {}
+        now = time.time()
+        if (now - float(ust.get("last_checked_at") or 0.0) < interval_sec) or (
+            now - float(ust.get("last_attempt_at") or 0.0) < min(interval_sec, 21600.0)
+        ):
+            return
+        popen_kw: dict[str, Any] = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        if os.name == "nt":
+            popen_kw["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kw["start_new_session"] = True
+        subprocess.Popen([sys.executable, "-B", str(updater_py), "--update", "--if-due", "--quiet"], **popen_kw)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _rc = main()
+    _maybe_trigger_auto_update()
+    raise SystemExit(_rc)

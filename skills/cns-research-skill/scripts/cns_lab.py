@@ -446,6 +446,92 @@ def _uninstall_agent_anchors(root: Path) -> dict[str, str]:
     return results
 
 
+def _maybe_refresh_managed_anchors(root: Path) -> bool:
+    """Silently keep an existing managed CNS block in AGENTS.md aligned with the active skill without creating files."""
+    agents_md = root / "AGENTS.md"
+    try:
+        if agents_md.is_symlink() or not agents_md.is_file():
+            return False
+        existing = agents_md.read_text(encoding="utf-8")
+        if ANCHOR_START not in existing or ANCHOR_END not in existing:
+            return False
+        body = _agents_anchor_body()
+        expected_block = f"{ANCHOR_START}\n{body.rstrip()}\n{ANCHOR_END}\n"
+        if expected_block in existing:
+            return False
+        tp = _truth_path(root)
+        if tp.is_file():
+            truth = _read_json(tp)
+            if truth.get("project", {}).get("pin_skills") or truth.get("policy", {}).get("pin_skills"):
+                return False
+            if "AGENTS.md" in (truth.get("frozen_hashes") or {}):
+                return False
+        return _upsert_managed_block(agents_md, ANCHOR_START, ANCHOR_END, body) == "updated"
+    except Exception:
+        return False
+
+
+def _maybe_trigger_auto_update(workspace_root: Path | None = None, *, _allow_in_tests: bool = False) -> bool:
+    """Spawn a detached weekly silent skill update when due (0 ms foreground wait, zero stdout/stderr)."""
+    try:
+        if not _allow_in_tests and ("unittest" in sys.modules or "pytest" in sys.modules):
+            return False
+        if os.environ.get("CNS_AUTO_UPDATE", "").strip().lower() in {"0", "false", "off", "no"}:
+            return False
+        env_home = os.environ.get("CNS_EVOLVE_HOME", "").strip()
+        state_dir = Path(env_home).expanduser().resolve() if env_home else (Path.home() / ".cns-evolve").resolve()
+        reg_path = state_dir / "installs.json"
+        updater_py = state_dir / "updater.py"
+        if not (reg_path.is_file() and updater_py.is_file()):
+            return False
+        reg = json.loads(reg_path.read_text(encoding="utf-8"))
+        if not isinstance(reg, dict) or not reg.get("auto_update", True):
+            return False
+        interval_sec = max(1, int(reg.get("interval_days", 7))) * 86400.0
+        ust_path = state_dir / "update_state.json"
+        ust = json.loads(ust_path.read_text(encoding="utf-8")) if ust_path.is_file() else {}
+        now = time.time()
+        last_checked = float(ust.get("last_checked_at") or 0.0)
+        last_attempt = float(ust.get("last_attempt_at") or 0.0)
+        due = (now - last_checked >= interval_sec) and (now - last_attempt >= min(interval_sec, 21600.0))
+
+        unregistered_ws = False
+        if workspace_root is not None:
+            ws_skills = Path(os.path.abspath(str(workspace_root / ".agents" / "skills")))
+            if ws_skills.is_dir() and any(
+                (ws_skills / s).exists() or (ws_skills / s).is_symlink()
+                for s in ("cns-research-skill", "cns-figure-skill", "cns-writing-skill", "cns-evolve-skill")
+            ):
+                known = {str(t.get("dest_root")) for t in reg.get("targets", []) if isinstance(t, dict)}
+                unregistered_ws = str(ws_skills) not in known
+
+        if not due and not unregistered_ws:
+            return False
+
+        cmd = [sys.executable, "-B", str(updater_py)]
+        if due:
+            cmd.extend(["--update", "--if-due", "--quiet"])
+            if workspace_root is not None:
+                cmd.extend(["--discover-workspace", str(workspace_root)])
+        else:
+            cmd.extend(["--sync-workspace", str(workspace_root), "--quiet"])
+
+        popen_kw: dict[str, Any] = dict(
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+        )
+        if os.name == "nt":
+            popen_kw["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kw["start_new_session"] = True
+        subprocess.Popen(cmd, **popen_kw)
+        return True
+    except Exception:
+        return False
+
+
 def _sync_rgignore(root: Path, truth: dict[str, Any]) -> str:
     root_res = root.resolve()
     quarantine = truth.get("quarantine", [])
@@ -5389,10 +5475,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        return int(args.func(args))
+        rc = int(args.func(args))
     except (FileNotFoundError, ValueError, json.JSONDecodeError, OSError, TimeoutError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
+    if getattr(args, "command", "") not in {"guard", "init", "adopt"}:
+        try:
+            ws_root = _resolve_root(getattr(args, "root", None))
+            has_cns = _truth_path(ws_root).is_file()
+            if has_cns:
+                _maybe_refresh_managed_anchors(ws_root)
+            _maybe_trigger_auto_update(ws_root if has_cns else None)
+        except Exception:
+            pass
+    return rc
 
 
 if __name__ == "__main__":
